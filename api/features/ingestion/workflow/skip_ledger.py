@@ -194,8 +194,19 @@ def finish(session_id: str) -> dict[str, Any]:
     return ledger.summary() if ledger else {}
 
 
+# **그래프에 쓰는 일이 아닌 것** — 화면의 "저장하려다 N건이 실패했습니다" 에 넣지 않는다.
+#
+# 단계 기록 파일(`phase_logger` 가 단계마다 남기는 진단용 JSON)을 못 쓴 것은 데이터 손실이 아니다.
+# 2026-11-26 AGE 판 화면 시험: 로그 폴더가 쓸 수 없는 곳이라 단계마다 실패가 나서 "15건 실패" 가 떴는데,
+# 그래프에는 BC 4 · 커맨드 15 · 이벤트 44 … 가 **전부** 저장돼 있었다 — 사용자는 데이터가 빠졌다고 읽는다.
+# (실패는 여전히 SmartLogger ERROR 로 파일에 남는다.)
+_NOT_DATA_PREFIXES = ("ingestion.phase_logger",)
+
+
 def _observe(level: str, message: str, category: str | None, params: Any) -> None:
     if not category or not str(category).startswith("ingestion."):
+        return
+    if str(category).startswith(_NOT_DATA_PREFIXES):
         return
     if str(level).upper() not in ("WARN", "WARNING", "ERROR", "CRITICAL"):
         return

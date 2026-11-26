@@ -110,3 +110,16 @@ def test_observer_never_breaks_logging():
         SmartLogger.remove_observer(_boom)
 
     assert skip_ledger.finish("sess-4")["total"] == 1
+
+
+def test_phase_log_file_failures_are_not_data_losses():
+    """단계 기록 파일(진단용)을 못 쓴 것은 "저장 실패" 가 아니다(2026-11-26 — 그래프는 전부 저장돼 있었다)."""
+    _reset()
+    skip_ledger.start("sess-5")
+    SmartLogger.log("ERROR", "Phase log failed: 04_aggregates — [Errno 30] Read-only file system: '/app/api/logs'",
+                    category="ingestion.phase_logger.error", params={"phase": "04_aggregates"})
+    SmartLogger.log("WARN", "ReadModel creation failed", category="ingestion.workflow.readmodels.skip",
+                    params={"session_id": "sess-5", "name": "주문목록"})
+    out = skip_ledger.finish("sess-5")
+    assert out["total"] == 1
+    assert out["failed"] == 1
