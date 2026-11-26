@@ -31,12 +31,14 @@ from api.features.ingestion.hybrid.code_to_rules.rule_filters import (
 )
 from api.features.ingestion.hybrid.contracts import RuleDTO
 from api.features.ingestion.hybrid.effect_provenance import merge_write_effects
+from api.features.ingestion.hybrid.routine_neighbors import routine_neighbors
 from api.platform.neo4j import analyzer_session
 from api.platform.observability.smart_logger import SmartLogger
 
 
 # One row per (routine, rule). Routine-level table access (direct + one CALLS
-# hop, ISS-61) is gathered with pattern comprehensions so rows don't fan out.
+# hop, ISS-61) is gathered by `routine_neighbors` — one query per relation, so rows
+# don't fan out and no pattern comprehension (AGE refuses those).
 _QUERY = """
 MATCH (routine)-[hr:HAS_RULE]->(rule:RULE)
 WHERE rule._owner = 'analyzer'
@@ -53,19 +55,9 @@ WITH routine, hr, rule,
        operations: write.operations,
        op_source: 'SCANNER'
      }) AS raw_writes
-WITH routine, hr, rule, source_container_id, raw_writes,
-     [(routine)-[:PARENT_OF*0..]->(_rn)-[:READS]->(rt:TABLE) | rt.name] AS reads_tables,
-     [(routine)-[:PARENT_OF*0..]->(_wn)-[:WRITES]->(wt:TABLE) | wt.name] AS writes_tables,
-     // ⚠ **한 다리 건너**도 모은다 (2026-10-21 · ISS-61).
-     //
-     // 위 두 줄은 `PARENT_OF` 만 탄다 = **이 루틴이 직접 치는 SQL**. 그런데
-     // 이 코드베이스에서 SQL 은 전부 DAO 에 있고 **규칙은 서비스에 있다.**
-     // ISS-59 로 서비스→DAO `CALLS` 가 생겼다. 그 한 다리를 탄다.
-     // ⚠ **직접과 섞지 않는다** — 뜻이 다르다.
-     [(routine)-[:CALLS]->(_cr)-[:PARENT_OF*0..]->(_crn)-[:READS]->(crt:TABLE) | crt.name]
-        AS reads_tables_via_calls,
-     [(routine)-[:CALLS]->(_cw)-[:PARENT_OF*0..]->(_cwn)-[:WRITES]->(cwt:TABLE) | cwt.name]
-        AS writes_tables_via_calls
+// 루틴이 치는 표 — 직접(PARENT_OF*0..)과 한 다리 건너(CALLS, ISS-61: SQL 은 DAO, 규칙은 서비스) —
+// 는 여기서 모으지 않는다. 패턴 컴프리헨션을 AGE 가 받지 않는다(2026-11-26).
+// `routine_neighbors` 가 관계마다 따로 모아 아래 `extract_rules_from_analyzer_graph` 에서 붙인다.
 RETURN routine.product_id                      AS function_id,
        coalesce(routine.name, '')              AS function_name,
        coalesce(routine.summary, '')           AS function_summary,
@@ -73,8 +65,6 @@ RETURN routine.product_id                      AS function_id,
        routine.start_line                      AS source_start_line,
        routine.end_line                        AS source_end_line,
        source_container_id,
-       reads_tables, writes_tables,
-       reads_tables_via_calls, writes_tables_via_calls,
        rule.product_id                         AS analyzer_rule_id,
        coalesce(hr.order, 0)                   AS rule_order,
        coalesce(rule.condition, '')            AS condition,
@@ -210,7 +200,14 @@ async def extract_rules_from_analyzer_graph(
         if sess is None:
             return []
         with sess as s:
-            records = list(s.run(_QUERY))
+            records = [dict(r) for r in s.run(_QUERY)]
+            tables = routine_neighbors(
+                s, (r.get("function_id") for r in records),
+                kinds=("reads_tables", "writes_tables",
+                       "reads_tables_via_calls", "writes_tables_via_calls"),
+            )
+        for rec in records:
+            rec.update(tables.get(str(rec.get("function_id")), {}))
     except Exception as e:
         SmartLogger.log(
             "WARN", "Phase 2 query failed; returning empty rule list",

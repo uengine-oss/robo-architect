@@ -13,9 +13,22 @@ class _Record(dict):
 
 
 class _AnalyzerSession:
-    def __init__(self, records):
+    """루틴 찾기 질의에는 `records` 를, 주변 질의(`routine_neighbors`)에는 `neighbors[종류]` 를 준다."""
+
+    _KINDS = (("[:CALLS]->(c)-[:PARENT_OF*0..]->(n)-[:READS]", "reads_tables_via_calls"),
+              ("[:CALLS]->(c)-[:PARENT_OF*0..]->(n)-[:WRITES]", "writes_tables_via_calls"),
+              ("(f)-[:PARENT_OF*0..]->(n)-[:READS]", "reads_tables"),
+              ("(f)-[:PARENT_OF*0..]->(n)-[:WRITES]", "writes_tables"),
+              ("(p)-[:PARENT_OF]->(c)-[:PARENT_OF]->(f)", "container_parent"),
+              ("(c)-[:PARENT_OF]->(f)", "parent_container"),
+              ("(c)-[:CALLS]->(f)", "callers"),
+              ("(f)-[:CALLS]->(c)", "callees"))
+
+    def __init__(self, records, neighbors=None):
         self.records = records
+        self.neighbors = neighbors or {}
         self.params = None
+        self.queries = []
 
     def __enter__(self):
         return self
@@ -24,8 +37,14 @@ class _AnalyzerSession:
         return None
 
     def run(self, query, **params):
-        self.params = params
-        return self.records
+        self.queries.append(query)
+        if "$ids" not in query:
+            self.params = params
+            return self.records
+        for marker, kind in self._KINDS:
+            if marker in query:
+                return self.neighbors.get(kind, [])
+        return []
 
 
 class _WriteSession:
@@ -37,11 +56,19 @@ class _WriteSession:
 
 
 def test_live_graph_is_joined_by_routine_id_not_same_name(monkeypatch):
-    live = _AnalyzerSession([_Record(
-        rule_id="r1", summary="요약", actors=[], reads_tables=["EMP"],
-        writes_tables=["LEAVE"], callers=[], callees=[],
-        parent_container="m", container_parent="p",
-    )])
+    rid = "routine-immutable-id"
+    live = _AnalyzerSession(
+        [_Record(rule_id="r1", routine_id=rid, summary="요약")],
+        neighbors={
+            "reads_tables": [{"fid": rid, "name": "EMP"}, {"fid": rid, "name": "EMP"}],
+            "writes_tables": [{"fid": rid, "name": "LEAVE"}],
+            "parent_container": [{"fid": rid, "name": "z"}, {"fid": rid, "name": "m"}],
+            "container_parent": [{"fid": rid, "name": "p"}],
+            "callers": [{"fid": rid, "name": "caller"}],
+            # 다른 루틴의 것은 붙지 않는다
+            "callees": [{"fid": "other", "name": "x"}],
+        },
+    )
     monkeypatch.setattr(rule_context, "analyzer_session", lambda: live)
     rule = RuleDTO(
         id="r1", given="g", when="w", then="t",
@@ -55,7 +82,12 @@ def test_live_graph_is_joined_by_routine_id_not_same_name(monkeypatch):
         "routine_id": "routine-immutable-id",
     }]
     assert out[0].reads_tables == ["EMP"]
-    assert out[0].parent_container == "m"
+    assert out[0].writes_tables == ["LEAVE"]
+    assert out[0].parent_container == "m", "여럿이면 가장 작은 이름 — 행 순서에 기대지 않는다"
+    assert out[0].container_parent == "p"
+    assert out[0].callers == ["caller"] and out[0].callees == []
+    # AGE 는 패턴 컴프리헨션을 받지 않는다(2026-11-26)
+    assert not any("| " in q and "[(" in q for q in live.queries)
     # 지금 analyzer 계약: 루틴 정체성은 product_id. `_id` 로 찾지 않는다(Ontological).
     assert "f.product_id = source.routine_id" in rule_context._FN_LOOKUP_QUERY
     assert "._id" not in rule_context._FN_LOOKUP_QUERY

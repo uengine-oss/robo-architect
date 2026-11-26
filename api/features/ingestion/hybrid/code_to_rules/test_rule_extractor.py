@@ -7,13 +7,26 @@ from api.features.ingestion.hybrid.code_to_rules.rule_extractor import _structur
 
 
 class _Session:
-    def __init__(self, rows: list[dict]):
-        self.rows = rows
-        self.query = ""
+    """룰 질의에는 `rows` 를, 루틴 주변 질의(`routine_neighbors`)에는 `neighbors[종류]` 를 준다."""
 
-    def run(self, query: str):
-        self.query = query
-        return self.rows
+    def __init__(self, rows: list[dict], neighbors: dict[str, list[dict]] | None = None):
+        self.rows = rows
+        self.neighbors = neighbors or {}
+        self.query = ""
+        self.queries: list[str] = []
+
+    def run(self, query: str, **params):
+        self.queries.append(query)
+        if "$ids" not in query:
+            self.query = query
+            return self.rows
+        for marker, kind in (("[:CALLS]->(c)-[:PARENT_OF*0..]->(n)-[:READS]", "reads_tables_via_calls"),
+                             ("[:CALLS]->(c)-[:PARENT_OF*0..]->(n)-[:WRITES]", "writes_tables_via_calls"),
+                             ("(f)-[:PARENT_OF*0..]->(n)-[:READS]", "reads_tables"),
+                             ("(f)-[:PARENT_OF*0..]->(n)-[:WRITES]", "writes_tables")):
+            if marker in query:
+                return self.neighbors.get(kind, [])
+        return []
 
 
 class _Context:
@@ -120,7 +133,12 @@ def test_final_analyzer_rule_contract_is_converted_once(monkeypatch) -> None:
                 ],
             }
         ]
-        * 2  # 같은 RULE 이 두 번 와도 한 번만 바뀐다
+        * 2,  # 같은 RULE 이 두 번 와도 한 번만 바뀐다
+        neighbors={
+            "reads_tables": [{"fid": "code:orders.py:approve", "name": "limits"}],
+            "writes_tables_via_calls": [{"fid": "code:orders.py:approve", "name": "audit"},
+                                        {"fid": "code:orders.py:approve", "name": "audit"}],
+        },
     )
     monkeypatch.setattr(rule_extractor, "analyzer_session", lambda: _Context(session))
 
@@ -148,6 +166,12 @@ def test_final_analyzer_rule_contract_is_converted_once(monkeypatch) -> None:
     assert "condition_description" in session.query
     assert "effect_descriptions" in session.query
     assert "write.operations" in session.query
+    # 루틴이 치는 표는 따로 모아 붙인다(직접 · 한 다리 건너는 섞지 않는다)
+    assert rule.reads_tables == ["limits"]
+    assert rule.writes_tables == []
+    assert rule.writes_tables_via_calls == ["audit"]
+    # AGE 는 패턴 컴프리헨션을 받지 않는다(2026-11-26) — 어느 질의에도 없어야 한다
+    assert not any("| " in q and "[(" in q for q in session.queries)
 
 
 def test_no_analyzer_graph_means_no_rules(monkeypatch) -> None:

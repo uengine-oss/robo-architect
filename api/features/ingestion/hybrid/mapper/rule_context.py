@@ -15,7 +15,9 @@ from __future__ import annotations
 from typing import Iterable
 
 from api.features.ingestion.hybrid.contracts import RuleContext, RuleDTO
+from api.features.ingestion.hybrid.routine_neighbors import routine_neighbors
 from api.platform.neo4j import analyzer_session
+from api.platform.observability.smart_logger import SmartLogger
 
 # source_function = 오퍼레이션 단위(루틴) 이름. 오너는 루틴 노드. 테이블 R/W 는
 # 루틴 자신 또는 자식 구문에 붙으므로 PARENT_OF*0.. 로 하향수집(spec 044 C5/FR-014).
@@ -38,23 +40,11 @@ WHERE (
 // reads × writes × callers × callees × container × parent 로 행이 터져 이 질의
 // 하나가 **41초** 걸렸다. 그리고 `explore_task` 가 이것을 작업마다 부른다.
 //
-// 패턴 컴프리헨션은 행을 곱하지 않는다. 여기에 무엇을 더할 때도 **같은 모양**으로 더한다.
+// 주변(표 읽기/쓰기 · 한 다리 건너 표 · 호출 · 소속)은 `routine_neighbors` 가 관계마다
+// 질의 하나로 따로 모은다 — 예전의 패턴 컴프리헨션은 AGE 가 받지 않는다(2026-11-26).
 RETURN source.rule_id AS rule_id,
-       f.summary AS summary,
-       [] AS actors,
-       [(f)-[:PARENT_OF*0..]->(_rn)-[:READS]->(rt:TABLE) | rt.name] AS reads_tables,
-       [(f)-[:PARENT_OF*0..]->(_wn)-[:WRITES]->(wt:TABLE) | wt.name] AS writes_tables,
-       // 한 다리 건너 — SQL 은 DAO 에 있고 규칙은 서비스에 있다(ISS-61).
-       // `build_rule_contexts` 가 이 조회를 DTO 보다 먼저 쓰므로 여기에 없으면
-       // rule_extractor 를 고쳐도 출처 테이블이 0 으로 돌아간다.
-       [(f)-[:CALLS]->(_cr)-[:PARENT_OF*0..]->(_crn)-[:READS]->(crt:TABLE) | crt.name]
-          AS reads_tables_via_calls,
-       [(f)-[:CALLS]->(_cw)-[:PARENT_OF*0..]->(_cwn)-[:WRITES]->(cwt:TABLE) | cwt.name]
-          AS writes_tables_via_calls,
-       [(f)<-[:CALLS]-(_cl) | _cl.name] AS callers,
-       [(f)-[:CALLS]->(_ce) | _ce.name] AS callees,
-       head([(f)<-[:PARENT_OF]-(_c) | _c.name]) AS parent_container,
-       head([(f)<-[:PARENT_OF]-(_c2)<-[:PARENT_OF]-(_p) | _p.name]) AS container_parent
+       f.product_id AS routine_id,
+       f.summary AS summary
 """
 
 
@@ -81,20 +71,26 @@ def build_rule_contexts(rules: Iterable[RuleDTO]) -> list[RuleContext]:
     if sess is not None:
         try:
             with sess as s:
-                for rec in s.run(_FN_LOOKUP_QUERY, sources=sources):
-                    lookup[rec["rule_id"]] = {
-                        "summary": rec.get("summary"),
-                        "actors": rec.get("actors") or [],
-                        "reads_tables": _names(rec.get("reads_tables")),
-                        "writes_tables": _names(rec.get("writes_tables")),
-                        "reads_tables_via_calls": _names(rec.get("reads_tables_via_calls")),
-                        "writes_tables_via_calls": _names(rec.get("writes_tables_via_calls")),
-                        "callers": rec.get("callers") or [],
-                        "callees": rec.get("callees") or [],
-                        "parent_container": rec.get("parent_container"),
-                        "container_parent": rec.get("container_parent"),
-                    }
-        except Exception:
+                found = [dict(rec) for rec in s.run(_FN_LOOKUP_QUERY, sources=sources)]
+                around = routine_neighbors(s, (rec.get("routine_id") for rec in found))
+            for rec in found:
+                n = around.get(str(rec.get("routine_id")), {})
+                lookup[rec["rule_id"]] = {
+                    "summary": rec.get("summary"),
+                    "actors": [],
+                    "reads_tables": _names(n.get("reads_tables")),
+                    "writes_tables": _names(n.get("writes_tables")),
+                    "reads_tables_via_calls": _names(n.get("reads_tables_via_calls")),
+                    "writes_tables_via_calls": _names(n.get("writes_tables_via_calls")),
+                    "callers": n.get("callers") or [],
+                    "callees": n.get("callees") or [],
+                    "parent_container": n.get("parent_container"),
+                    "container_parent": n.get("container_parent"),
+                }
+        except Exception as e:
+            # 조용히 비우면 룰 문맥이 스냅샷으로만 돌아 "왜 표가 비었나" 를 못 가린다 — 남긴다(2026-11-26)
+            SmartLogger.log("WARN", "Rule context lookup failed; falling back to the Rule snapshot",
+                            category="ingestion.hybrid.rule_context", params={"error": str(e)[:500]})
             lookup = {}
 
     contexts: list[RuleContext] = []
