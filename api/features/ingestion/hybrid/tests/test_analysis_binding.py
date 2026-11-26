@@ -113,6 +113,46 @@ def test_guard_accepts_same_project_same_analysis(monkeypatch):
     assert out["fingerprint"] == fingerprint
 
 
+def _same_key_rows():
+    """이름이 같은 메서드 둘 — 같은 (kind, key) 끼리 순서는 DB 가 정하지 않는다."""
+    return [
+        {"kind": "node", "item_key": "close", "item_labels": ["METHOD"], "item_values": ["close", "A 를 닫는다"]},
+        {"kind": "node", "item_key": "close", "item_labels": ["METHOD"], "item_values": ["close", "B 를 닫는다"]},
+        {"kind": "relationship", "item_key": "WRITES", "item_labels": [], "item_values": ["close", "T1", "", "", ""]},
+        {"kind": "relationship", "item_key": "WRITES", "item_labels": [], "item_values": ["close", "T2", "", "", ""]},
+    ]
+
+
+def test_fingerprint_does_not_depend_on_row_order(monkeypatch):
+    """AGE 는 같은 키 행의 순서를 부를 때마다 바꾼다 — 분석이 그대로면 지문도 그대로여야 한다(2026-11-26)."""
+    rows = _same_key_rows()
+    monkeypatch.setattr(analysis_binding, "analyzer_session", lambda: _Analyzer(rows))
+    first = analysis_binding.current_analysis_fingerprint()
+    monkeypatch.setattr(analysis_binding, "analyzer_session", lambda: _Analyzer(list(reversed(rows))))
+    assert analysis_binding.current_analysis_fingerprint() == first
+
+
+def test_fingerprint_still_sees_a_real_change(monkeypatch):
+    rows = _same_key_rows()
+    monkeypatch.setattr(analysis_binding, "analyzer_session", lambda: _Analyzer(rows))
+    first = analysis_binding.current_analysis_fingerprint()
+    changed = [dict(r) for r in rows]
+    changed[3] = {**changed[3], "item_values": ["close", "T3", "", "", ""]}
+    monkeypatch.setattr(analysis_binding, "analyzer_session", lambda: _Analyzer(changed))
+    assert analysis_binding.current_analysis_fingerprint() != first
+
+
+def test_guard_accepts_binding_made_with_the_old_ordered_fingerprint(monkeypatch):
+    """11-26 전에 결합된 BPM(순서를 탄 지문)도 같은 순서로 읽히면 그대로 받는다."""
+    _wire(monkeypatch, {"unused": True})
+    old = analysis_binding._digest(analysis_binding._canonical_rows())
+    _wire(monkeypatch, {
+        "design_graph": "prj_a", "analyzer_graph": "prj_a_a",
+        "analysis_fingerprint": old,
+    })
+    analysis_binding.assert_session_analysis_binding("s1")
+
+
 def test_promotion_checks_binding_before_deleting_previous_es():
     source = Path("api/features/ingestion/hybrid/router.py").read_text(encoding="utf-8")
     function = source[source.index("async def promote_start"):source.index("async def reset_promotion")]

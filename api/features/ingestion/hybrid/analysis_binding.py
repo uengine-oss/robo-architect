@@ -65,14 +65,7 @@ class AnalysisBindingError(RuntimeError):
         return self.detail
 
 
-def current_analysis_fingerprint() -> str:
-    """Stable content fingerprint of the current project's analyzer graph.
-
-    A new run with identical effective graph may keep the same fingerprint;
-    that is intentional.  The guard protects semantic consistency, not a run
-    timestamp.  Routine identity/summary/table access are exactly the inputs
-    consumed by Rule matching and ES provenance.
-    """
+def _canonical_rows() -> list[dict]:
     session = analyzer_session()
     if session is None:
         raise AnalysisBindingError(
@@ -86,14 +79,41 @@ def current_analysis_fingerprint() -> str:
             "ANALYSIS_GRAPH_EMPTY",
             "이 프로젝트의 코드 분석 그래프가 비어 있습니다. 코드 분석을 완료한 뒤 BPM을 다시 생성하세요.",
         )
-    canonical = [{
+    return [{
         "kind": row.get("kind") or "",
         "key": row.get("item_key") or "",
         "labels": sorted(row.get("item_labels") or []),
         "values": list(row.get("item_values") or []),
     } for row in rows]
+
+
+def _digest(canonical: list[dict]) -> str:
     raw = json.dumps(canonical, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def fingerprint_of(canonical: list[dict]) -> str:
+    """행 **순서와 무관한** 지문 — 행 하나하나를 글자로 만들어 정렬한 뒤 해시한다.
+
+    ⚠ 종전에는 질의의 `ORDER BY kind, item_key` 순서를 그대로 해시했다(2026-11-26 까지).
+    같은 `item_key` 를 가진 행(이름이 같은 메서드 · 같은 종류의 관계 여럿)끼리의 순서는
+    DB 가 정하지 않는다 — Apache AGE 에서는 **부를 때마다** 달라, 분석이 그대로인데도
+    지문이 바뀌어 탐색이 `ANALYSIS_CONTENT_CHANGED` 로 막혔다(같은 graph 6번 → 5가지 값).
+    `item_values` 안의 순서(어느 쪽이 a · b 인지)는 그대로 둔다 — 행 사이 순서만 지운다.
+    """
+    rows = sorted(json.dumps(r, ensure_ascii=False, sort_keys=True, separators=(",", ":")) for r in canonical)
+    return hashlib.sha256(("\n".join(rows)).encode("utf-8")).hexdigest()
+
+
+def current_analysis_fingerprint() -> str:
+    """Stable content fingerprint of the current project's analyzer graph.
+
+    A new run with identical effective graph may keep the same fingerprint;
+    that is intentional.  The guard protects semantic consistency, not a run
+    timestamp.  Routine identity/summary/table access are exactly the inputs
+    consumed by Rule matching and ES provenance.
+    """
+    return fingerprint_of(_canonical_rows())
 
 
 def bind_session_to_current_analysis(session_id: str) -> dict[str, str]:
@@ -150,8 +170,11 @@ def assert_session_analysis_binding(session_id: str) -> dict[str, str]:
             "ANALYSIS_PROJECT_MISMATCH",
             "BPM을 만든 프로젝트/분석 그래프와 현재 선택이 다릅니다. 올바른 프로젝트를 선택하거나 BPM을 다시 생성하세요.",
         )
-    current_fingerprint = current_analysis_fingerprint()
-    if bound_fingerprint != current_fingerprint:
+    canonical = _canonical_rows()
+    current_fingerprint = fingerprint_of(canonical)
+    # 2026-11-26 전에 결합된 BPM 은 순서를 탄 옛 지문을 갖고 있다 — 같은 순서로 읽혔다면 그것도 받는다
+    # (Ontological 판에서 이미 만든 BPM 이 갱신 뒤 한꺼번에 막히지 않게).
+    if bound_fingerprint != current_fingerprint and bound_fingerprint != _digest(canonical):
         raise AnalysisBindingError(
             "ANALYSIS_CONTENT_CHANGED",
             "BPM 생성 뒤 코드 분석 결과가 변경되었습니다. 프로세스 탐색과 ES 승격 전에 BPM을 다시 생성하세요.",
