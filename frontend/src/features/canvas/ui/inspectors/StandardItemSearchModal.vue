@@ -5,7 +5,8 @@
  * 서버 `/api/standard-items/*` 가 공급원(포스코 MCP)을 그대로 묻고, 확정할 때 다시 물어 확인한다.
  * 공급원이 꺼진 망에서는 배지도 이 팝업도 나오지 않는다(STANDARD_ITEMS_VISIBLE).
  * 표준을 고르면 같이 바꿀 속성(FK · CQRS · 같은 Aggregate 의 Command · Event 같은 이름)을 미리 보여 주고,
- * 체크한 것만 한 트랜잭션으로 같이 확정한다(전파). 되돌리기는 그 묶음을 통째로. 영문 name 은 안 바꾼다.
+ * 체크한 것만 한 트랜잭션으로 같이 확정한다(전파). 되돌리기는 그 묶음을 통째로. 영문 name 은 표준 ID 로 바뀐다
+ * (FK 힌트 · GWT 예시 키도 서버가 같이 고친다).
  */
 import { computed, ref, watch } from 'vue'
 
@@ -242,7 +243,7 @@ function fmtLen(it) {
             <input v-model="applyDisplayName" type="checkbox" /> 표시 이름도 표준 이름으로
           </label>
           <span class="std-modal__hint">
-            {{ selectedTargets.length ? `이 속성 + ${selectedTargets.length}곳을 한 번에` : '이 속성만' }} 바꿉니다 · 영문 이름(name)은 그대로
+            {{ selectedTargets.length ? `이 속성 + ${selectedTargets.length}곳을 한 번에` : '이 속성만' }} 바꿉니다 · 영문 이름(name)은 표준 ID 로
           </span>
           <button v-if="std.standardMatch === 'confirmed'" class="btn danger" :disabled="saving" @click="revert">
             {{ std.standardBatchId ? '확정 되돌리기(같이 바뀐 곳까지)' : '확정 되돌리기' }}

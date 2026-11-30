@@ -88,8 +88,8 @@ class ReferenceOps:
                     MATCH (src:Property {{id: it.srcId}})
                     OPTIONAL MATCH (parent:{label} {{key: it.tgtKey}})
                     OPTIONAL MATCH (tgt:Property {{parentType: it.tgtType,
-                                                   parentId: parent.id,
-                                                   name: it.tgtProp}})
+                                                   parentId: parent.id}})
+                    WHERE tgt.name = it.tgtProp OR tgt.originalName = it.tgtProp
                     RETURN it.srcId AS srcId, parent.id AS parentId,
                            tgt.id AS tgtId, coalesce(tgt.isKey, false) AS tgtIsKey
                     """,

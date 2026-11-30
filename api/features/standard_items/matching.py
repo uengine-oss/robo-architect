@@ -214,6 +214,11 @@ def auto_confirm_enabled() -> bool:
     return (os.getenv("ROBO_STANDARD_AUTO_CONFIRM") or "1").strip().lower() not in ("0", "false", "off", "no")
 
 
+def rename_enabled() -> bool:
+    """확정하면 영문 name 을 표준 ID 로 바꿀까(2026-11-30 저녁 사용자: ID 그대로). 끄려면 0."""
+    return (os.getenv("ROBO_STANDARD_RENAME") or "1").strip().lower() not in ("0", "false", "off", "no")
+
+
 def auto_pick(result: MatchResult) -> tuple[StandardItem, float] | None:
     """자동 확정할 표준 — 정확 일치 > 추천 > 사용 중인 후보 중 1위(점수가 0 이면 닮은 데가 없어 고르지 않는다)."""
     if result.state in (MATCHED, SUGGESTED) and result.item is not None:
@@ -232,6 +237,7 @@ def confirmed_fields(
     """확정 상태의 칸 — `fields` 는 확정 직전 칸(되돌리기 자리로 standardPrevJson 에 남긴다)."""
     prev = {k: fields.get(k) for k in STD_FIELDS}
     prev["displayName"] = original_display
+    prev["name"] = fields.get("name")
     return {
         **fields,
         "standardMatch": CONFIRMED,

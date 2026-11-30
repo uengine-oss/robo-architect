@@ -61,13 +61,19 @@ class _Graph:
         self.cmds = {"C1": "A1"}
         self.evts = {"E1": "C1"}
         self.names = {"A1": "주문", "B1": "배송", "C1": "주문 생성", "E1": "주문 생성됨"}
+        self.keys = {"A1": "order", "B1": "delivery", "C1": "create-order", "E1": "order-created"}
+        self.props["P4"]["fkTargetHint"] = "Aggregate:order:orderDate"     # name 으로 P1 을 가리킨다
+        self.gwt = {"G1": {"parent": "C1", "refs": {"A1"}, "testCases": json.dumps([
+            {"givenFieldValues": {"orderDate": "20261130"}, "whenFieldValues": {"orderDate": "20261130"},
+             "thenFieldValues": {"other": 1}}], ensure_ascii=False)}}
         self.queries: list[str] = []
         self.fail_on: str | None = None     # 이 id 를 쓰려 하면 예외(트랜잭션 시험)
         self.commits = 0
         self.rollbacks = 0
 
     def _cols(self, p):
-        out = {k: p.get(k) for k in ("id", "name", "displayName", "parentType", "parentId", "originalDisplayName")}
+        out = {k: p.get(k) for k in ("id", "name", "displayName", "parentType", "parentId", "originalDisplayName",
+                                     "originalName")}
         out.update({k: p.get(k) for k in ALL})
         out["prev"] = p.get("standardPrevJson")
         return out
@@ -75,6 +81,29 @@ class _Graph:
     def run(self, q, **kw):
         self.queries.append(q)
         P = self.props
+        # ── name 바꾸기(rename_property) ──
+        if q.startswith("MATCH (q:Property {parentType: $t, parentId: $pid, name: $n})"):
+            return _Res([{"id": i} for i, p in P.items()
+                         if (p["parentType"], p["parentId"], p["name"]) == (kw["t"], kw["pid"], kw["n"])])
+        if "SET p.originalName = coalesce(p.originalName, p.name), p.name = $n" in q:
+            p = P[kw["id"]]
+            p["originalName"] = p.get("originalName") or p["name"]
+            p["name"] = kw["n"]
+            return _Res([])
+        if re.match(r"MATCH \(n:\w+ \{id: \$pid\}\) RETURN n.key", q):
+            return _Res([{"key": self.keys.get(kw["pid"])}])
+        if q.startswith("MATCH (q:Property {fkTargetHint: $h}) RETURN"):
+            return _Res([{"id": i} for i, p in P.items() if p.get("fkTargetHint") == kw["h"]])
+        if q.startswith("MATCH (q:Property {id: $id}) SET q.fkTargetHint"):
+            P[kw["id"]]["fkTargetHint"] = kw["h"]
+            return _Res([])
+        if "-[:HAS_GWT]->(g:GWT)" in q:
+            return _Res([{"id": g, "tc": v["testCases"]} for g, v in self.gwt.items() if v["parent"] == kw["pid"]])
+        if "(g:GWT)-[:REFERENCES]->" in q:
+            return _Res([{"id": g, "tc": v["testCases"]} for g, v in self.gwt.items() if kw["pid"] in v["refs"]])
+        if q.startswith("MATCH (g:GWT {id: $id}) SET g.testCases"):
+            self.gwt[kw["id"]]["testCases"] = kw["tc"]
+            return _Res([])
         if " SET " in q:
             if kw["id"] == self.fail_on:
                 raise RuntimeError("쓰기 실패(시험)")
@@ -121,7 +150,7 @@ class _Graph:
 
         class _Tx:
             def __init__(self):
-                self.snap = copy.deepcopy(g.props)
+                self.snap = copy.deepcopy((g.props, g.gwt))
 
             def run(self, q, **kw):
                 return g.run(q, **kw)
@@ -130,7 +159,7 @@ class _Graph:
                 g.commits += 1
 
             def rollback(self):
-                g.props = self.snap
+                g.props, g.gwt = self.snap
                 g.rollbacks += 1
 
             def close(self):
@@ -199,7 +228,7 @@ def test_apply_confirms_and_renames_then_revert(client):
     p = client.graph.props["P1"]
     assert p["standardMatch"] == "confirmed" and p["standardId"] == "ORD_DT" and p["standardDataLength"] == 8
     assert p["displayName"] == "주문일자" and p["originalDisplayName"] == "주문일"
-    assert p["name"] == "orderDate"                     # 영문 키는 안 바꾼다
+    assert p["name"] == "ORD_DT" and p["originalName"] == "orderDate"   # 영문 name 은 표준 ID 로(11-30 저녁)
     assert p["standardConfirmedBy"] == "U1"
     assert json.loads(p["standardPrevJson"])["standardMatch"] == "suggested"
 
@@ -207,6 +236,7 @@ def test_apply_confirms_and_renames_then_revert(client):
     assert r.status_code == 200, r.text
     p = client.graph.props["P1"]
     assert p["standardMatch"] == "suggested" and p["displayName"] == "주문일" and p["standardPrevJson"] is None
+    assert p["name"] == "orderDate"
     assert client.post("/api/standard-items/revert", json={"propertyId": "P1"}).status_code == 409
 
 
@@ -255,7 +285,8 @@ def test_apply_propagates_selected_in_one_batch_and_reverts_together(client):
         assert g[pid]["standardMatch"] == "confirmed" and g[pid]["standardId"] == "ORD_DT"
         assert g[pid]["displayName"] == "주문일자" and g[pid]["standardBatchId"] == batch
     assert g["P2"]["standardPropagatedFrom"] == "P1" and g["P1"]["standardPropagatedFrom"] is None
-    assert g["P2"]["name"] == "orderDate" and g["P4"]["name"] == "orderDateRef"   # 영문 키 그대로
+    assert g["P2"]["name"] == "ORD_DT" and g["P4"]["name"] == "ORD_DT"          # 영문 name 도 표준 ID
+    assert g["P3"]["name"] == "orderedOn"
     assert g["P3"]["standardMatch"] is None                                     # 고르지 않은 줄은 그대로
 
     r = client.post("/api/standard-items/revert", json={"propertyId": "P1"})
@@ -265,6 +296,32 @@ def test_apply_propagates_selected_in_one_batch_and_reverts_together(client):
     assert g["P1"]["displayName"] == "주문일" and g["P2"]["displayName"] == "주문 일"
     assert g["P4"]["displayName"] == "주문 일자 참조" and g["P4"]["standardMatch"] is None
     assert all(g[p]["standardBatchId"] is None for p in ("P1", "P2", "P4"))
+    assert (g["P1"]["name"], g["P2"]["name"], g["P4"]["name"]) == ("orderDate", "orderDate", "orderDateRef")
+
+
+def test_rename_follows_fk_hint_and_gwt_keys_and_reverts(client):
+    assert _apply(client).status_code == 200
+    g = client.graph
+    assert g.props["P4"]["fkTargetHint"] == "Aggregate:order:ORD_DT"
+    tc = json.loads(g.gwt["G1"]["testCases"])[0]
+    assert tc["givenFieldValues"] == {"ORD_DT": "20261130"} and tc["whenFieldValues"] == {"ORD_DT": "20261130"}
+    assert tc["thenFieldValues"] == {"other": 1}
+    assert client.post("/api/standard-items/revert", json={"propertyId": "P1"}).status_code == 200
+    assert g.props["P4"]["fkTargetHint"] == "Aggregate:order:orderDate"
+    assert json.loads(g.gwt["G1"]["testCases"])[0]["givenFieldValues"] == {"orderDate": "20261130"}
+
+
+def test_rename_conflict_is_409_and_changes_nothing(client):
+    client.graph.props["P5"]["name"] = "ORD_DT"          # 같은 Aggregate 에 이미 그 name
+    r = _apply(client)
+    assert r.status_code == 409 and "ORD_DT" in r.json()["detail"]
+    assert client.graph.props["P1"]["standardMatch"] == "suggested" and client.graph.props["P1"]["name"] == "orderDate"
+
+
+def test_rename_off_keeps_name(client, monkeypatch):
+    monkeypatch.setenv("ROBO_STANDARD_RENAME", "0")
+    assert _apply(client).status_code == 200
+    assert client.graph.props["P1"]["name"] == "orderDate"
 
 
 def test_apply_refuses_target_outside_preview(client):
