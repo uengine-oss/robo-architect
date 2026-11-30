@@ -81,13 +81,18 @@ else
       case $name in
         SWP_SSO_*) ok "$name (비움 → 코드 기본값)";;
         # 비우면 꺼지거나 기본값인 칸(.env.example 설명) — '비었다'로 잡지 않는다(2026-11-26)
-        ROBO_LLM_MODELS_ALLOW|ROBO_FIGMA_ENABLED|ROBO_STANDARD_MCP_URL|ROBO_STANDARD_ACTIVE_STATUSES)
+        ROBO_LLM_MODELS_ALLOW|ROBO_FIGMA_ENABLED|ROBO_STANDARD_MCP_URL|ROBO_STANDARD_ACTIVE_STATUSES|ROBO_EXTRA_HOST_*)
           ok "$name (비움 → 기본값)";;
         *) bad "$name 비었다";;
       esac
     elif [[ $v == *CHANGE_ME* ]]; then bad "$name 를 아직 안 채웠다"
     else ok "$name (${#v}자)"; fi
   done < <(grep -oE '^[A-Z0-9_]+' .env.example | sort -u)
+  # 사내 이름 지정 — "이름:IP"(IPv4). 틀리면 compose 가 컨테이너를 못 만든다.
+  for n in ROBO_EXTRA_HOST_1 ROBO_EXTRA_HOST_2 ROBO_EXTRA_HOST_3 ROBO_EXTRA_HOST_4; do
+    v=$(val $n); [[ -z $v ]] && continue
+    [[ $v =~ ^[A-Za-z0-9.-]+:[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] && ok "$n = $v" || bad "$n 는 \"이름:IP\" (예 swpsso.posco.net:10.132.18.41) — 지금 \"$v\""
+  done
   for n in AUTH_JWT_SECRET AUTH_ROLE_SECRET; do
     v=$(val $n); (( ${#v} >= 32 )) || bad "$n 는 32자 이상"
   done

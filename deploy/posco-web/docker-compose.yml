@@ -62,6 +62,16 @@ name: robo-posco-web
 x-labels: &labels
   org.uengine.robo.topology: posco-web
 
+# 사내 이름을 서버 DNS 가 못 풀 때 — `.env` 의 ROBO_EXTRA_HOST_1~4 에 "이름:IP" 로 적는다(망 차이는 .env 로만).
+# 포스코망(2026-11-27): DB 서버 DNS 가 swpsso/swp/smart.posco.net 을 못 풀어 SWP 확인이 시간 초과
+# → SSO 500. MSAez 는 yml 에 extra_hosts 로 적어 두었다. 비운 칸은 쓰이지 않는 이름이 127.0.0.1 로 들어간다.
+# 받는 곳: SWP 를 확인하는 authority · 표준 MCP 등 사내 주소를 부르는 architect-api.
+x-extra-hosts: &extra-hosts
+  - "${ROBO_EXTRA_HOST_1:-robo-unused-host-1:127.0.0.1}"
+  - "${ROBO_EXTRA_HOST_2:-robo-unused-host-2:127.0.0.1}"
+  - "${ROBO_EXTRA_HOST_3:-robo-unused-host-3:127.0.0.1}"
+  - "${ROBO_EXTRA_HOST_4:-robo-unused-host-4:127.0.0.1}"
+
 services:
   # ── 브라우저 진입점 — 빌드된 자산만 낸다 ─────────────────────────────
   web:
@@ -90,6 +100,7 @@ services:
     image: ghcr.io/uengine-oss/robo-posco-architect-api:delivery
     restart: unless-stopped
     labels: *labels
+    extra_hosts: *extra-hosts
     # 메모리 상한 손잡이 — 기본 **0 = 제한 없음**(지금 동작 그대로).
     # 한 대에 열한 서비스가 같이 사니, 분석 하나가 번지면 같은 서버의 DB 까지 굶는다.
     # 걸 값과 잰 값은 .env.example 의 `ROBO_MEM_*` 절에 적어 두었다.
@@ -222,6 +233,7 @@ services:
     image: ghcr.io/uengine-oss/robo-posco-authority:delivery
     restart: unless-stopped
     labels: *labels
+    extra_hosts: *extra-hosts
     environment: &authority-env
       AUTH_PROVIDER: swp
       AUTH_ENFORCE: "true"

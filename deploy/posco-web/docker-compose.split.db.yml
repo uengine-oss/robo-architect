@@ -15,6 +15,12 @@ name: robo-posco-web
 x-labels: &labels
   org.uengine.robo.topology: posco-web
 
+x-extra-hosts: &extra-hosts
+  - "${ROBO_EXTRA_HOST_1:-robo-unused-host-1:127.0.0.1}"
+  - "${ROBO_EXTRA_HOST_2:-robo-unused-host-2:127.0.0.1}"
+  - "${ROBO_EXTRA_HOST_3:-robo-unused-host-3:127.0.0.1}"
+  - "${ROBO_EXTRA_HOST_4:-robo-unused-host-4:127.0.0.1}"
+
 services:
   graph-db:
     image: ghcr.io/uengine-oss/robo-posco-graph-db:delivery
@@ -67,6 +73,7 @@ services:
     image: ghcr.io/uengine-oss/robo-posco-authority:delivery
     restart: unless-stopped
     labels: *labels
+    extra_hosts: *extra-hosts
     ports:
       - "${ROBO_DB_SERVER_IP:?}:${ROBO_AUTHORITY_PORT:-59020}:59020"
     environment: &authority-env
