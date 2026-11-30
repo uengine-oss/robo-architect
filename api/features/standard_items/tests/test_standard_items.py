@@ -140,14 +140,16 @@ def test_auto_confirm_picks_top_and_renames(fake_url, monkeypatch):
     rows = [_row("주문 번호", "orderNo"), _row("주문일", "orderDate"), _row("고객 ID", "customerId"),
             _row("없는항목", "nothing"), _row("색상", "color")]
     out = _run(annotate_property_rows(rows, p))
-    by = {r["name"]: r for r in out}
+    by = {r.get("originalName") or r["name"]: r for r in out}
     # 정확 일치 · 추천 · 넓혀 찾은 추천 — 모두 확정, 표시 이름은 표준 이름
     for n, sid, disp in (("orderNo", "ORD_NO", "주문번호"), ("orderDate", "ORD_DT", "주문일자"), ("customerId", "CUST_NO", "고객번호")):
         r = by[n]
         assert r["standardMatch"] == "confirmed" and r["standardId"] == sid and r["displayName"] == disp, r
         assert r["standardConfirmedBy"] == "auto" and r["standardConfirmedAt"]
+        assert r["name"] == sid and r["originalName"] == n      # 영문 name 도 표준 ID(11-30 저녁)
         prev = json.loads(r["standardPrevJson"])
         assert prev["standardMatch"] in ("matched", "suggested") and prev["displayName"] == r["originalDisplayName"]
+        assert prev["name"] == n
     assert by["orderNo"]["originalDisplayName"] == "주문 번호"
     assert by["orderNo"]["standardNote"].startswith("자동 확정(정확 일치")
     assert by["orderDate"]["standardNote"].startswith("자동 확정(추천")
@@ -179,6 +181,37 @@ def test_auto_confirm_candidate_top_when_no_suggestion(fake_url, monkeypatch):
     r = MatchResult(CANDIDATES, None, (it_b, it_a), "x", (0.4, 0.3), None)
     assert auto_pick(r) == (it_a, 0.3)                 # 사용 중이 아닌 1위는 건너뛴다
     assert auto_pick(MatchResult(CANDIDATES, None, (it_a,), "x", (0.0,), None)) is None
+
+
+def test_regeneration_follows_renamed_property():
+    # 확정으로 name 이 ORD_DT 가 된 속성 — 다시 생성해 LLM 이 orderDate 로 주어도 그 속성으로 쓴다(중복 없음)
+    from api.features.ingestion.event_storming.neo4j_ops.properties import PropertyOps
+
+    calls: list[tuple[str, list]] = []
+
+    class _Res:
+        def single(self):
+            return {"upserted": 1}
+
+    class _Session:
+        def run(self, q, rows=None, **kw):
+            if "p.originalName IS NOT NULL" in q:
+                assert kw["pids"] == ["A1"]
+                return [{"t": "Aggregate", "pid": "A1", "o": "orderDate", "n": "ORD_DT"}]
+            calls.append((q, rows))
+            return _Res()
+
+    class _Ops(PropertyOps):
+        from contextlib import contextmanager
+
+        @contextmanager
+        def session(self):
+            yield _Session()
+
+    _Ops().upsert_properties_bulk([_row("주문일", "orderDate"), _row("고객명", "customerName")])
+    names = [r["name"] for r in calls[0][1]]
+    assert names == ["ORD_DT", "customerName"]
+    assert calls[0][1][0]["originalName"] == "orderDate"
 
 
 def test_name_similarity_scale():
@@ -271,7 +304,9 @@ def test_persistence_writes_standard_only_for_annotated_rows():
             return {"upserted": 2}
 
     class _Session:
-        def run(self, q, rows=None):
+        def run(self, q, rows=None, **kw):
+            if "p.originalName IS NOT NULL" in q:      # _follow_renamed — 바뀐 이름 없음
+                return []
             calls.append((q, rows))
             return _Res()
 

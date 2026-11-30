@@ -20,6 +20,7 @@ from api.features.standard_items.matching import (
     MatchResult,
     auto_confirm_enabled,
     auto_pick,
+    rename_enabled,
     confirmed_fields,
     match_property,
     normalize_name,
@@ -170,11 +171,13 @@ def _auto_confirm(out: list[dict[str, Any]], results: list[MatchResult]) -> int:
     picks = [(i, p) for i, p in picks if p is not None]
     picks.sort(key=lambda t: -t[1][1])
     used: dict[tuple, set] = {}
+    names_by_parent: dict[tuple, set] = {}
     at = now_iso()
     n = 0
     for i, (item, score) in picks:
         row = out[i]
-        taken = used.setdefault((row.get("parentType"), row.get("parentId")), set())
+        key = (row.get("parentType"), row.get("parentId"))
+        taken = used.setdefault(key, set())
         sid = item.standard_english_id or item.standard_korean_name
         if sid in taken:
             row["standardNote"] = f"{row.get('standardNote') or ''} · 같은 요소의 다른 속성이 이미 이 표준으로 확정돼 자동 확정 안 함".lstrip(" ·")
@@ -187,6 +190,15 @@ def _auto_confirm(out: list[dict[str, Any]], results: list[MatchResult]) -> int:
             **confirmed_fields(row, item, score, by=AUTO, at=at, note=note, original_display=original),
             "displayName": item.standard_korean_name,
         }
+        # 영문 name 도 표준 ID 로(사용자 11-30 저녁) — LLM 이 지은 이름은 originalName 으로 남겨
+        # 다시 생성할 때 저장이 그것으로 기존 속성을 찾는다.
+        if rename_enabled() and item.standard_english_id and item.standard_english_id != row.get("name"):
+            taken_names = names_by_parent.setdefault(key, {r.get("name") for r in out if (r.get("parentType"), r.get("parentId")) == key})
+            if item.standard_english_id not in taken_names:
+                out[i]["originalName"] = row.get("name")
+                out[i]["name"] = item.standard_english_id
+                taken_names.discard(row.get("name"))
+                taken_names.add(item.standard_english_id)
         n += 1
     return n
 

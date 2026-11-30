@@ -6,8 +6,8 @@
       2 CQRS      (:CQRSMapping)-[:SOURCE]->원본 · -[:TARGET]->ReadModel 속성   반대편
       3 같은 이름  같은 Aggregate 의 속성 · 그 Command 입력 · 그 Command 가 내는 Event 페이로드
                    (관계가 없어 **이름으로만** 짝 — 영문 name 또는 표시 이름이 같으면)
-  - 바꾸는 칸은 **표시 이름 · 표준 칸뿐**. 영문 `name` 은 그대로 — upsert 멱등 키가 (parentType,
-    parentId, name) 이라 바꾸면 다시 생성할 때 속성이 둘이 된다(C 위험 1).
+  - 바꾸는 칸은 표시 이름 · 표준 칸 · **영문 name(표준 ID)**(11-30 저녁 사용자). name 을 키로 쓰는 FK 힌트 ·
+    GWT 예시 키도 같이 고치고, 다시 생성할 때는 저장이 originalName 으로 기존 속성을 찾는다(rename_property).
   - 한 트랜잭션으로 적용하고, 바꾼 속성마다 `standardBatchId` · `standardPrevJson` 을 남긴다 —
     되돌리기는 그 묶음을 통째로 되돌린다. 감사용 새 라벨은 만들지 않는다(로그 + 속성 칸).
   - 와이어프레임(ui.template) · GWT 설명 글은 건드리지 않는다(표시 이름만 바뀌어 키는 그대로).
@@ -18,6 +18,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from api.features.standard_items.matching import normalize_name
@@ -26,7 +27,7 @@ _PARENT_LABELS = ("Aggregate", "Command", "Event", "ReadModel")
 _PROP_COLS = (
     "q.id AS id, q.name AS name, q.displayName AS displayName, q.parentType AS parentType, "
     "q.parentId AS parentId, q.standardMatch AS standardMatch, q.standardId AS standardId, "
-    "q.standardConfirmedBy AS standardConfirmedBy"
+    "q.standardConfirmedBy AS standardConfirmedBy, q.originalName AS originalName"
 )
 
 REASON_FK_OUT = "FK 가 가리키는 속성"
@@ -58,8 +59,9 @@ def _aggregate_of(session, parent_type: str, parent_id: str) -> str | None:
     return ids[0] if ids else None
 
 
-def _same_name(q: dict[str, Any], name: str | None, display: str | None) -> bool:
-    if name and q.get("name") == name:
+def _same_name(q: dict[str, Any], name: str | None, display: str | None, original: str | None = None) -> bool:
+    names = {n for n in (name, original) if n}
+    if names & {q.get("name"), q.get("originalName")} - {None}:
         return True
     d = normalize_name(display)
     return bool(d) and normalize_name(q.get("displayName")) == d
@@ -94,8 +96,8 @@ def find_targets(session, prop: dict[str, Any]) -> list[dict[str, Any]]:
 
     agg = _aggregate_of(session, prop.get("parentType") or "", prop.get("parentId") or "")
     if agg:
-        name, display = prop.get("name"), prop.get("displayName")
-        same = lambda rs: [r for r in rs if _same_name(r, name, display)]  # noqa: E731
+        name, display, original = prop.get("name"), prop.get("displayName"), prop.get("originalName")
+        same = lambda rs: [r for r in rs if _same_name(r, name, display, original)]  # noqa: E731
         add(same(_rows(
             session, f"MATCH (q:Property {{parentType: 'Aggregate', parentId: $a}}) RETURN {_PROP_COLS}", a=agg,
         )), REASON_SAME_AGG)
@@ -142,3 +144,85 @@ def preselect(target: dict[str, Any], standard_id: str | None) -> bool:
     if target.get("standardMatch") == "confirmed" and target.get("standardConfirmedBy") not in (None, "auto"):
         return target.get("standardId") == standard_id
     return True
+
+
+# ── 영문 name 바꾸기(2026-11-30 사용자: 확정한 표준 ID 를 name 으로) ─────────────────────────
+# name 을 키로 쓰는 곳을 같이 고친다 — FK 힌트 문자열 `<Type>:<Key>:<Prop>` · GWT testCases 의
+# given/when/thenFieldValues 키. id 로 잇는 것(REFERENCES · CQRS 매핑)은 그대로 이어진다.
+# 다시 생성할 때 중복이 생기지 않게 originalName(LLM 이 지은 첫 이름)을 남긴다 — 저장(upsert)이
+# 그것으로 기존 속성을 찾는다(neo4j_ops/properties.py).
+
+_GWT_KEYS = ("givenFieldValues", "whenFieldValues", "thenFieldValues")
+
+
+class NameConflict(Exception):
+    """같은 요소에 그 name 의 속성이 이미 있다."""
+
+
+def rename_gwt_keys(test_cases_json: str | None, old: str, new: str) -> str | None:
+    """GWT testCases JSON 의 필드 값 키를 old → new. 바뀐 것이 없으면 None."""
+    if not test_cases_json:
+        return None
+    try:
+        cases = json.loads(test_cases_json)
+    except (TypeError, ValueError):
+        return None
+    changed = False
+    for tc in cases if isinstance(cases, list) else []:
+        if not isinstance(tc, dict):
+            continue
+        for k in _GWT_KEYS:
+            vals = tc.get(k)
+            if isinstance(vals, dict) and old in vals and new not in vals:
+                tc[k] = {(new if kk == old else kk): vv for kk, vv in vals.items()}
+                changed = True
+    return json.dumps(cases, ensure_ascii=False) if changed else None
+
+
+def rename_property(tx, prop: dict[str, Any], new_name: str | None) -> dict[str, Any] | None:
+    """속성 name 을 바꾸고 name 으로 잇는 곳을 같이 고친다. 바뀐 것이 없으면 None.
+
+    `prop` 은 id · name · parentType · parentId 를 가진 읽은 값. 같은 요소에 그 name 이 이미 있으면
+    NameConflict. 반환: {"from", "to", "fkHints", "gwt"} — 로그 · 시험용.
+    """
+    old = prop.get("name")
+    new = (new_name or "").strip()
+    if not new or new == old:
+        return None
+    ptype, pparent = prop.get("parentType"), prop.get("parentId")
+    if ptype not in _PARENT_LABELS:
+        return None
+    clash = [
+        r for r in _rows(
+            tx, "MATCH (q:Property {parentType: $t, parentId: $pid, name: $n}) RETURN q.id AS id",
+            t=ptype, pid=pparent, n=new,
+        ) if r.get("id") != prop["id"]
+    ]
+    if clash:
+        raise NameConflict(f"같은 요소에 name `{new}` 인 속성이 이미 있습니다.")
+    tx.run(
+        "MATCH (p:Property {id: $id}) SET p.originalName = coalesce(p.originalName, p.name), p.name = $n",
+        id=prop["id"], n=new,
+    )
+    hints = 0
+    keys = sorted({r["key"] for r in _rows(tx, f"MATCH (n:{ptype} {{id: $pid}}) RETURN n.key AS key", pid=pparent) if r.get("key")})
+    for key in keys:
+        old_hint, new_hint = f"{ptype}:{key}:{old}", f"{ptype}:{key}:{new}"
+        ids = [r["id"] for r in _rows(tx, "MATCH (q:Property {fkTargetHint: $h}) RETURN q.id AS id", h=old_hint)]
+        for qid in ids:
+            tx.run("MATCH (q:Property {id: $id}) SET q.fkTargetHint = $h", id=qid, h=new_hint)
+        hints += len(ids)
+    gwts: dict[str, str | None] = {}
+    for q in (
+        f"MATCH (par:{ptype} {{id: $pid}})-[:HAS_GWT]->(g:GWT) RETURN g.id AS id, g.testCases AS tc",
+        f"MATCH (g:GWT)-[:REFERENCES]->(par:{ptype} {{id: $pid}}) RETURN g.id AS id, g.testCases AS tc",
+    ):
+        for r in _rows(tx, q, pid=pparent):
+            gwts.setdefault(r["id"], r.get("tc"))
+    gwt_changed = 0
+    for gid in sorted(gwts):
+        out = rename_gwt_keys(gwts[gid], old, new)
+        if out is not None:
+            tx.run("MATCH (g:GWT {id: $id}) SET g.testCases = $tc", id=gid, tc=out)
+            gwt_changed += 1
+    return {"from": old, "to": new, "fkHints": hints, "gwt": gwt_changed}

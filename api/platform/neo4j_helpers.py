@@ -255,7 +255,7 @@ def build_context_full_tree(context_id: str) -> dict[str, Any] | None:
                 .id, .name, .displayName, .type, .description,
                 .isKey, .isForeignKey, .isRequired,
                 .parentType, .parentId,
-                .standardMatch, .standardId, .standardName, .standardValueType, .standardDataLength, .standardDecimalLength, .standardCodeItem, .standardCandidatesJson, .standardScore, .standardNote, .originalDisplayName, .standardConfirmedBy, .standardBatchId
+                .standardMatch, .standardId, .standardName, .standardValueType, .standardDataLength, .standardDecimalLength, .standardCodeItem, .standardCandidatesJson, .standardScore, .standardNote, .originalDisplayName, .standardConfirmedBy, .standardBatchId, .originalName
             }) as properties
             RETURN pid as parentId, properties
             """

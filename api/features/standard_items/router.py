@@ -11,7 +11,8 @@
 
 확정은 **조회된 표준만** 받는다. 화면이 보낸 이름 · ID 로 공급원을 다시 물어 같은 ID 가 있을 때만
 쓴다(지어내지 않는다 — matching.py 와 같은 원칙). 그 속성을 참조하거나 같은 값을 담는 속성은 미리 보기로
-보여 주고, 사람이 고른 것만 같이 바꾼다(전파 — propagation.py · 표시 이름과 표준 칸만, 영문 name 은 그대로).
+보여 주고, 사람이 고른 것만 같이 바꾼다(전파 — propagation.py). 확정하면 영문 name 도 표준 ID 로 바꾸고
+(ROBO_STANDARD_RENAME=0 이면 안 바꿈) FK 힌트 · GWT 예시 키를 같이 고친다. 같은 요소에 그 name 이 있으면 409.
 
 Property 노드 칸(그래프 쿼리는 AGE 게이트웨이에서도 도는 꼴로만):
   standardMatch='confirmed' · 표준 칸 · standardConfirmedBy(사번 · 자동이면 'auto') · standardConfirmedAt
@@ -32,8 +33,8 @@ from pydantic import BaseModel
 from api.features.accounts.guard import current_uid
 from api.features.standard_items.annotate import get_standard_provider, lookup_keywords
 from api.features.standard_items.contracts import StandardItem, now_iso
-from api.features.standard_items.matching import CONFIRMED, STD_FIELDS, item_json, rank
-from api.features.standard_items.propagation import find_targets, preselect
+from api.features.standard_items.matching import CONFIRMED, STD_FIELDS, item_json, rank, rename_enabled
+from api.features.standard_items.propagation import NameConflict, find_targets, preselect, rename_property
 from api.platform.neo4j import get_session
 from api.platform.observability.smart_logger import SmartLogger
 
@@ -95,7 +96,8 @@ class PreviewBody(BaseModel):
 
 _READ_COLS = (
     "p.id AS id, p.displayName AS displayName, p.name AS name, p.parentType AS parentType, "
-    "p.parentId AS parentId, p.originalDisplayName AS originalDisplayName, p.standardPrevJson AS prev, "
+    "p.parentId AS parentId, p.originalDisplayName AS originalDisplayName, p.originalName AS originalName, "
+    "p.standardPrevJson AS prev, "
     + ", ".join(f"p.{f} AS {f}" for f in _ALL if f != "standardPrevJson")
 )
 
@@ -121,6 +123,7 @@ def _confirm_one(tx, pid: str, chosen: StandardItem, *, uid: str, source: str, a
     prev = {k: cur.get(k) for k in _ALL if k != "standardPrevJson"}
     prev["standardPrevJson"] = cur.get("prev")
     prev["displayName"] = cur.get("displayName")
+    prev["name"] = cur.get("name")
     v = {
         "standardMatch": CONFIRMED,
         "standardId": chosen.standard_english_id,
@@ -146,7 +149,8 @@ def _confirm_one(tx, pid: str, chosen: StandardItem, *, uid: str, source: str, a
         "p.displayName = $display, p.updatedAt = datetime()",
         id=pid, **v, display=display,
     )
-    return {"before": cur.get("displayName"), "after": display}
+    renamed = rename_property(tx, cur, chosen.standard_english_id) if rename_enabled() else None
+    return {"before": cur.get("displayName"), "after": display, "rename": renamed}
 
 
 def _revert_one(tx, pid: str) -> bool:
@@ -154,6 +158,8 @@ def _revert_one(tx, pid: str) -> bool:
     if cur.get("standardMatch") != CONFIRMED or not cur.get("prev"):
         return False
     prev = json.loads(cur["prev"])
+    if prev.get("name"):
+        rename_property(tx, cur, prev["name"])
     v = {k: prev.get(k) for k in _ALL}
     tx.run(
         "MATCH (p:Property {id: $id}) SET " + _SET_ALL + ", p.displayName = $display, p.updatedAt = datetime()",
@@ -169,6 +175,9 @@ def _in_tx(session, work):
         result = work(tx)
         tx.commit()
         return result
+    except NameConflict as e:
+        tx.rollback()
+        raise HTTPException(status_code=409, detail=str(e))
     except Exception:
         tx.rollback()
         raise
