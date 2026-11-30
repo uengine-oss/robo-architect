@@ -57,10 +57,11 @@ DATA: dict[str, list[dict[str, Any]]] = {
 }
 
 
-def build_app(json_response: bool = False):
+def build_app(json_response: bool = False, host: str = "127.0.0.1"):
+    """host 를 0.0.0.0 으로 주면 FastMCP 가 Host 헤더 검사(로컬 전용)를 끈다 — 컨테이너 옆에서 띄울 때."""
     from mcp.server.fastmcp import FastMCP
 
-    mcp = FastMCP("fake-posco-dd", stateless_http=True, json_response=json_response)
+    mcp = FastMCP("fake-posco-dd", stateless_http=True, json_response=json_response, host=host)
 
     @mcp.tool()
     def searchDataDictionary(keyword: str, languageCode: str = "KO") -> list[dict[str, Any]]:  # noqa: N802,N803

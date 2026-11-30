@@ -1,0 +1,222 @@
+<script setup>
+/**
+ * 표준항목(데이터 사전) 검색 · 확정 팝업 — 속성 표의 표준 배지를 누르면 열린다(2026-11-30).
+ *
+ * 서버 `/api/standard-items/*` 가 공급원(포스코 MCP)을 그대로 묻고, 확정할 때 다시 물어 확인한다.
+ * 공급원이 꺼진 망에서는 배지도 이 팝업도 나오지 않는다(STANDARD_ITEMS_VISIBLE).
+ * 이번 판은 **그 속성 하나**만 바꾼다 — 참조하는 곳까지 같이 바꾸는 것은 다음 단계.
+ */
+import { computed, ref, watch } from 'vue'
+
+const props = defineProps({
+  visible: { type: Boolean, default: false },
+  property: { type: Object, default: null } // { id, name, displayName, std: {...} }
+})
+const emit = defineEmits(['close', 'applied'])
+
+const query = ref('')
+const loading = ref(false)
+const error = ref('')
+const items = ref([])
+const source = ref('')
+const picked = ref(null)
+const applyDisplayName = ref(true)
+const saving = ref(false)
+
+const std = computed(() => props.property?.std || {})
+const candidates = computed(() => {
+  try {
+    return JSON.parse(std.value.standardCandidatesJson || '[]') || []
+  } catch {
+    return []
+  }
+})
+
+async function search() {
+  const q = query.value.trim()
+  if (!q) return
+  loading.value = true
+  error.value = ''
+  picked.value = null
+  try {
+    const r = await fetch(`/api/standard-items/search?q=${encodeURIComponent(q)}`)
+    const body = await r.json().catch(() => ({}))
+    if (!r.ok) throw new Error(body.detail || `검색 실패(${r.status})`)
+    items.value = body.items || []
+    source.value = body.source || ''
+    if (body.error) error.value = `표준 미확인: ${body.error}`
+    else if (!items.value.length) error.value = '찾은 표준이 없습니다.'
+  } catch (e) {
+    items.value = []
+    error.value = String(e?.message || e)
+  } finally {
+    loading.value = false
+  }
+}
+
+watch(
+  () => [props.visible, props.property?.id],
+  ([v]) => {
+    if (!v) return
+    query.value = props.property?.displayName || props.property?.name || ''
+    items.value = candidates.value
+    picked.value = null
+    error.value = ''
+    applyDisplayName.value = true
+    if (!items.value.length && query.value) search()
+  },
+  { immediate: true }
+)
+
+function pick(it) {
+  if (!it.active) return
+  picked.value = it
+}
+
+async function apply() {
+  if (!picked.value || !props.property?.id) return
+  saving.value = true
+  error.value = ''
+  try {
+    const r = await fetch('/api/standard-items/apply', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        propertyId: props.property.id,
+        standardId: picked.value.id,
+        standardName: picked.value.name,
+        applyDisplayName: applyDisplayName.value
+      })
+    })
+    const body = await r.json().catch(() => ({}))
+    if (!r.ok) throw new Error(body.detail || `확정 실패(${r.status})`)
+    emit('applied', body.property)
+    emit('close')
+  } catch (e) {
+    error.value = String(e?.message || e)
+  } finally {
+    saving.value = false
+  }
+}
+
+async function revert() {
+  if (!props.property?.id) return
+  saving.value = true
+  error.value = ''
+  try {
+    const r = await fetch('/api/standard-items/revert', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ propertyId: props.property.id })
+    })
+    const body = await r.json().catch(() => ({}))
+    if (!r.ok) throw new Error(body.detail || `되돌리기 실패(${r.status})`)
+    emit('applied', body.property)
+    emit('close')
+  } catch (e) {
+    error.value = String(e?.message || e)
+  } finally {
+    saving.value = false
+  }
+}
+
+function fmtLen(it) {
+  if (it.dataLength == null) return ''
+  return it.decimalLength ? `${it.dataLength},${it.decimalLength}` : String(it.dataLength)
+}
+</script>
+
+<template>
+  <Teleport to="body">
+    <div v-if="visible" class="std-modal__backdrop" @click.self="emit('close')">
+      <div class="std-modal" role="dialog" aria-label="표준항목 검색">
+        <div class="std-modal__header">
+          <div class="std-modal__title">
+            표준항목 — {{ property?.displayName || property?.name }}
+            <span class="std-modal__mono">({{ property?.name }})</span>
+          </div>
+          <button class="std-modal__close" @click="emit('close')">×</button>
+        </div>
+
+        <div class="std-modal__body">
+          <div v-if="std.standardMatch" class="std-modal__now">
+            지금: <b>{{ std.standardMatch }}</b>
+            <span v-if="std.standardId"> · {{ std.standardName }} ({{ std.standardId }})</span>
+            <span v-if="std.standardNote" class="std-modal__note"> — {{ std.standardNote }}</span>
+          </div>
+
+          <form class="std-modal__search" @submit.prevent="search">
+            <input v-model="query" class="std-modal__input" placeholder="표준항목명 또는 ID" />
+            <button class="btn" type="submit" :disabled="loading">{{ loading ? '찾는 중…' : '검색' }}</button>
+          </form>
+
+          <div v-if="error" class="std-modal__error">{{ error }}</div>
+
+          <table v-if="items.length" class="std-modal__table">
+            <thead>
+              <tr>
+                <th>표준항목명</th><th>ID</th><th>값유형</th><th>자리수</th><th>코드</th><th>상태</th><th>주관부서</th><th>점수</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="it in items"
+                :key="`${it.id}-${it.name}`"
+                :class="{ picked: picked && picked.id === it.id && picked.name === it.name, inactive: !it.active }"
+                :title="it.active ? (it.definition || '') : '사용 중이 아닌 표준 — 고를 수 없습니다'"
+                @click="pick(it)"
+              >
+                <td>{{ it.name }}</td>
+                <td class="std-modal__mono">{{ it.id }}</td>
+                <td>{{ it.valueType }}</td>
+                <td>{{ fmtLen(it) }}</td>
+                <td>{{ it.codeItem }}</td>
+                <td>{{ it.status }}</td>
+                <td>{{ it.dept }}</td>
+                <td>{{ it.score == null ? '' : Number(it.score).toFixed(2) }}</td>
+              </tr>
+            </tbody>
+          </table>
+          <div v-if="source" class="std-modal__source">출처 {{ source }}</div>
+        </div>
+
+        <div class="std-modal__footer">
+          <label class="std-modal__check">
+            <input v-model="applyDisplayName" type="checkbox" /> 표시 이름도 표준 이름으로
+          </label>
+          <span class="std-modal__hint">이 속성만 바꿉니다 · 영문 이름(name)은 그대로</span>
+          <button v-if="std.standardMatch === 'confirmed'" class="btn" :disabled="saving" @click="revert">확정 되돌리기</button>
+          <button class="btn" @click="emit('close')">취소</button>
+          <button class="btn primary" :disabled="!picked || saving" @click="apply">
+            {{ saving ? '적용 중…' : '이 표준으로 확정' }}
+          </button>
+        </div>
+      </div>
+    </div>
+  </Teleport>
+</template>
+
+<style scoped>
+.std-modal__backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45); display: flex; align-items: center; justify-content: center; z-index: 10050; }
+.std-modal { width: min(820px, 94vw); max-height: 84vh; display: flex; flex-direction: column; border-radius: 10px; border: 1px solid var(--color-border); background: var(--color-bg-secondary); overflow: hidden; }
+.std-modal__header { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border-bottom: 1px solid var(--color-border); background: var(--color-bg-tertiary); }
+.std-modal__title { font-size: 0.8rem; font-weight: 700; color: var(--color-text-bright); }
+.std-modal__close { border: none; background: transparent; color: var(--color-text-light); font-size: 1.1rem; cursor: pointer; }
+.std-modal__body { padding: 10px 12px; overflow: auto; display: flex; flex-direction: column; gap: 8px; font-size: 0.75rem; color: var(--color-text); }
+.std-modal__now { color: var(--color-text-light); }
+.std-modal__note { color: var(--color-text-light); }
+.std-modal__search { display: flex; gap: 6px; }
+.std-modal__input { flex: 1; padding: 5px 8px; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-bg); color: var(--color-text); font-size: 0.75rem; }
+.std-modal__error { color: var(--color-danger, #e5484d); }
+.std-modal__table { width: 100%; border-collapse: collapse; }
+.std-modal__table th, .std-modal__table td { padding: 4px 6px; border-bottom: 1px solid var(--color-border); text-align: left; white-space: nowrap; }
+.std-modal__table tbody tr { cursor: pointer; }
+.std-modal__table tbody tr:hover { background: var(--color-bg-tertiary); }
+.std-modal__table tbody tr.picked { background: color-mix(in srgb, var(--color-accent, #3b82f6) 20%, transparent); }
+.std-modal__table tbody tr.inactive { opacity: 0.45; cursor: not-allowed; }
+.std-modal__mono { font-family: var(--font-mono, monospace); }
+.std-modal__source { color: var(--color-text-light); font-size: 0.68rem; }
+.std-modal__footer { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--color-border); }
+.std-modal__check { display: flex; align-items: center; gap: 4px; font-size: 0.72rem; }
+.std-modal__hint { flex: 1; color: var(--color-text-light); font-size: 0.68rem; }
+</style>

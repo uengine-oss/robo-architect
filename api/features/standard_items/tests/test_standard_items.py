@@ -196,12 +196,14 @@ def test_persistence_writes_standard_only_for_annotated_rows():
     plain = _row("고객명", "customerName")
     annotated = {**_row("주문번호", "orderNo"), "standardMatch": "matched", "standardId": "ORD_NO"}
     _Ops().upsert_properties_bulk([plain, annotated])
-    std = [rows for q, rows in calls if "p.standardMatch" in q]
+    std = [rows for q, rows in calls if "p.standardId =" in q]
     assert len(std) == 1 and [r["name"] for r in std[0]] == ["orderNo"]
-    assert "p.standardMatch" not in calls[0][0]  # 기본 upsert 는 표준 칸을 건드리지 않는다
-    std_q = [q for q, _ in calls if "p.standardMatch" in q][0]
+    assert "p.standardMatch =" not in calls[0][0].replace("p.standardMatch = 'confirmed'", "")  # 기본 upsert 는 표준 칸을 쓰지 않는다
+    std_q = [q for q, _ in calls if "p.standardId =" in q][0]
     assert "<> 'confirmed'" in std_q              # 사람이 확정한 것은 다시 생성해도 덮지 않는다
     assert "p.standardCandidatesJson" in std_q and "p.standardScore" in std_q
+    # 기본 upsert 도 확정된 속성의 표시 이름(사람이 표준 이름으로 바꾼 것)은 덮지 않는다
+    assert "WHEN p.standardMatch = 'confirmed' THEN p.displayName" in calls[0][0]
 
 
 @pytest.mark.parametrize("json_mode", [False, True])

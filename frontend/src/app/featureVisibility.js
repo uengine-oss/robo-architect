@@ -62,16 +62,25 @@ export const FIGMA_VISIBLE = computed(() => figmaFlag.value === true)
 /** 서버가 **꺼졌다고 답한** 뒤에만 참 — 저장된 선택을 HTML 로 바꾸는 일은 이걸로(모르는 동안 덮어쓰지 않게) */
 export const FIGMA_OFF = computed(() => figmaFlag.value === false)
 
+/**
+ * 표준항목(데이터 사전) — 서버에 공급원(ROBO_STANDARD_MCP_URL)이 있을 때만 참(포스코망, 2026-11-30).
+ * 속성 표의 표준 배지 · 검색 팝업을 이걸로 보이고 숨긴다. 모르는 동안 · 옛 판(404)은 **숨긴다** —
+ * 안 정한 기능은 언급도 안 한다.
+ */
+const standardItemsFlag = ref(null)
+export const STANDARD_ITEMS_VISIBLE = computed(() => standardItemsFlag.value === true)
+
 let featuresLoading = null
 export function loadServerFeatures() {
   if (featuresLoading) return featuresLoading
   featuresLoading = (async () => {
     try {
       const r = await fetch('/api/features')
-      if (r.status === 404) { figmaFlag.value = true; return }
+      if (r.status === 404) { figmaFlag.value = true; standardItemsFlag.value = false; return }
       if (!r.ok) throw new Error(String(r.status))
       const body = await r.json()
       figmaFlag.value = body.figma !== false
+      standardItemsFlag.value = body.standardItems === true
     } catch {
       featuresLoading = null   // 서버에 못 닿았다 — 다음에 다시 읽는다. 그동안은 숨긴 채로 둔다.
     }
