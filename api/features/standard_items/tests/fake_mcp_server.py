@@ -68,7 +68,15 @@ def build_app(json_response: bool = False):
         if keyword == "느림":
             time.sleep(3)
             return []
-        return DATA.get(keyword, [])
+        if keyword in DATA:
+            return DATA[keyword]
+        # 진짜 도구처럼 표준항목명 · ID 가 정확히 같은 것도 찾는다(확정 API 가 다시 물을 때)
+        seen, out = set(), []
+        for rows in DATA.values():
+            for e in rows:
+                if keyword in (e["standardKoreanName"], e["standardEnglishId"]) and e["standardEnglishId"] not in seen:
+                    seen.add(e["standardEnglishId"]); out.append(e)
+        return out
 
     return mcp.streamable_http_app()
 

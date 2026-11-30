@@ -41,8 +41,19 @@ def test_flag_values(monkeypatch, value, on):
         monkeypatch.delenv("ROBO_FIGMA_ENABLED", raising=False)
     else:
         monkeypatch.setenv("ROBO_FIGMA_ENABLED", value)
+    monkeypatch.delenv("ROBO_STANDARD_MCP_URL", raising=False)
     assert features.figma_enabled() is on
-    assert _app().get("/api/features").json() == {"figma": on}
+    assert _app().get("/api/features").json() == {"figma": on, "standardItems": False}
+
+
+@pytest.mark.parametrize("url,on", [(None, False), ("", False), ("  ", False), ("http://ace.posco.com:8029/mcp", True)])
+def test_standard_items_flag(monkeypatch, url, on):
+    # 표준항목은 공급원 주소가 있을 때만 — 그룹사망 · 시험은 비워 두어 화면에서 숨긴다(2026-11-30)
+    if url is None:
+        monkeypatch.delenv("ROBO_STANDARD_MCP_URL", raising=False)
+    else:
+        monkeypatch.setenv("ROBO_STANDARD_MCP_URL", url)
+    assert _app().get("/api/features").json()["standardItems"] is on
 
 
 def test_off_blocks_figma_paths_only(monkeypatch):

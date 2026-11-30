@@ -37,8 +37,13 @@ def figma_enabled() -> bool:
     return (os.getenv("ROBO_FIGMA_ENABLED") or "").strip().lower() not in _OFF
 
 
+def standard_items_enabled() -> bool:
+    """표준항목(데이터 사전) — 공급원 주소가 있을 때만(포스코망). 비면 배지 · 검색 팝업을 숨긴다."""
+    return bool((os.getenv("ROBO_STANDARD_MCP_URL") or "").strip())
+
+
 def describe() -> dict:
-    return {"figma": figma_enabled()}
+    return {"figma": figma_enabled(), "standardItems": standard_items_enabled()}
 
 
 router = APIRouter(tags=["features"])
