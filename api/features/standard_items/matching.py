@@ -200,6 +200,56 @@ def match_property(display_name: str, lookup: StandardLookup) -> MatchResult:
     return MatchResult(CANDIDATES, None, cands, f"{why} — {tail}", scores, None)
 
 
+# Property 노드의 표준 칸(확정 · 되돌리기 · 전파가 같이 쓴다) — 표시 이름은 따로 다룬다.
+STD_FIELDS = (
+    "standardMatch", "standardId", "standardName", "standardValueType", "standardDataLength",
+    "standardDecimalLength", "standardCodeItem", "standardScore", "standardNote", "standardSource",
+    "standardCheckedAt",
+)
+AUTO = "auto"  # standardConfirmedBy — 생성할 때 자동으로 확정한 것
+
+
+def auto_confirm_enabled() -> bool:
+    """생성할 때 가장 높은 점수의 표준을 확정할까(2026-11-30 사용자: 정확 · 추천 · 후보 모두). 끄려면 0."""
+    return (os.getenv("ROBO_STANDARD_AUTO_CONFIRM") or "1").strip().lower() not in ("0", "false", "off", "no")
+
+
+def auto_pick(result: MatchResult) -> tuple[StandardItem, float] | None:
+    """자동 확정할 표준 — 정확 일치 > 추천 > 사용 중인 후보 중 1위(점수가 0 이면 닮은 데가 없어 고르지 않는다)."""
+    if result.state in (MATCHED, SUGGESTED) and result.item is not None:
+        return result.item, (result.score if result.score is not None else 1.0)
+    if result.state == CANDIDATES:
+        for it, sc in zip(result.candidates, result.scores or ()):
+            if is_active_status(it.status) and sc > 0:
+                return it, sc
+    return None
+
+
+def confirmed_fields(
+    fields: dict[str, Any], item: StandardItem, score: float | None, *, by: str, at: str,
+    note: str, original_display: str | None,
+) -> dict[str, Any]:
+    """확정 상태의 칸 — `fields` 는 확정 직전 칸(되돌리기 자리로 standardPrevJson 에 남긴다)."""
+    prev = {k: fields.get(k) for k in STD_FIELDS}
+    prev["displayName"] = original_display
+    return {
+        **fields,
+        "standardMatch": CONFIRMED,
+        "standardId": item.standard_english_id,
+        "standardName": item.standard_korean_name,
+        "standardValueType": item.value_type,
+        "standardDataLength": item.data_length,
+        "standardDecimalLength": item.decimal_length,
+        "standardCodeItem": item.code_item,
+        "standardScore": score,
+        "standardNote": note,
+        "standardConfirmedBy": by,
+        "standardConfirmedAt": at,
+        "standardPrevJson": json.dumps(prev, ensure_ascii=False),
+        "originalDisplayName": original_display,
+    }
+
+
 def item_json(item: StandardItem, score: float | None = None) -> dict[str, Any]:
     """화면 · API 가 쓰는 표준 한 건의 꼴."""
     return {

@@ -13,6 +13,14 @@ from typing import Any
 
 from api.features.standard_items.contracts import StandardItemProvider, StandardLookup, now_iso
 from api.features.standard_items.matching import (
+    AUTO,
+    CANDIDATES,
+    MATCHED,
+    SUGGESTED,
+    MatchResult,
+    auto_confirm_enabled,
+    auto_pick,
+    confirmed_fields,
     match_property,
     normalize_name,
     property_standard_fields,
@@ -126,6 +134,7 @@ async def annotate_property_rows(
         widened = {}
 
     out: list[dict[str, Any]] = []
+    results: list[MatchResult] = []
     counts: dict[str, int] = {}
     for r in rows:
         k = _keyword(r)
@@ -137,13 +146,47 @@ async def annotate_property_rows(
             how = " · ".join(f"‘{w}’" for w in widened[k])
             result = replace(result, note=f"{result.note or ''} · ‘{k}’ 로는 없어 {how} 로 넓혀 찾음".lstrip(" ·"))
         counts[result.state] = counts.get(result.state, 0) + 1
+        results.append(result)
         out.append({**r, **property_standard_fields(result, lk)})
 
+    auto = _auto_confirm(out, results) if auto_confirm_enabled() else 0
     SmartLogger.log(
         "INFO",
         "Standard items annotated",
         category="ingestion.standard_items",
-        params={"source": getattr(provider, "source", "?"), "rows": len(rows), "counts": counts},
+        params={"source": getattr(provider, "source", "?"), "rows": len(rows), "counts": counts,
+                "autoConfirmed": auto},
     )
     return out
+
+
+_FIRST_STATE = {MATCHED: "정확 일치", SUGGESTED: "추천", CANDIDATES: "후보 1위"}
+
+
+def _auto_confirm(out: list[dict[str, Any]], results: list[MatchResult]) -> int:
+    """가장 높은 점수의 표준을 확정한다(2026-11-30). 점수 높은 것부터 — **한 요소 안에서 같은 표준은
+    한 속성만**(`주문 ID` · `주문번호` 가 둘 다 주문번호가 되지 않게). 표시 이름도 표준 이름으로."""
+    picks = [(i, auto_pick(res)) for i, res in enumerate(results)]
+    picks = [(i, p) for i, p in picks if p is not None]
+    picks.sort(key=lambda t: -t[1][1])
+    used: dict[tuple, set] = {}
+    at = now_iso()
+    n = 0
+    for i, (item, score) in picks:
+        row = out[i]
+        taken = used.setdefault((row.get("parentType"), row.get("parentId")), set())
+        sid = item.standard_english_id or item.standard_korean_name
+        if sid in taken:
+            row["standardNote"] = f"{row.get('standardNote') or ''} · 같은 요소의 다른 속성이 이미 이 표준으로 확정돼 자동 확정 안 함".lstrip(" ·")
+            continue
+        taken.add(sid)
+        first = _FIRST_STATE.get(results[i].state, results[i].state)
+        original = row.get("displayName") or row.get("name")
+        note = f"자동 확정({first} · 점수 {score:.2f})" + (f" — {results[i].note}" if results[i].note else "")
+        out[i] = {
+            **confirmed_fields(row, item, score, by=AUTO, at=at, note=note, original_display=original),
+            "displayName": item.standard_korean_name,
+        }
+        n += 1
+    return n
 

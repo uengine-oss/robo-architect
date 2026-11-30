@@ -28,6 +28,12 @@ def fake_url():
     server.should_exit = True
 
 
+@pytest.fixture(autouse=True)
+def _no_auto_confirm(monkeypatch):
+    # 맞추기 규칙 자체를 본다 — 자동 확정(2026-11-30)은 아래 auto_ 시험에서 따로 켠다.
+    monkeypatch.setenv("ROBO_STANDARD_AUTO_CONFIRM", "0")
+
+
 def _row(display: str, name: str = "x") -> dict:
     return {"parentType": "Aggregate", "parentId": "A1", "name": name, "displayName": display, "type": "String"}
 
@@ -124,6 +130,55 @@ def test_widen_forms_rules():
     assert widen_forms("총 주문 금액") == ["주문금액", "금액", "총주문"]
     assert widen_forms("주문번호") == []        # 한 낱말 · 꼬리 없음 — 더 묻지 않는다
     assert len(widen_forms("가 나 다 라 마 바 ID")) <= 4
+
+
+def test_auto_confirm_picks_top_and_renames(fake_url, monkeypatch):
+    import json
+
+    monkeypatch.setenv("ROBO_STANDARD_AUTO_CONFIRM", "1")
+    p = McpDataDictionaryProvider(fake_url, timeout_s=5)
+    rows = [_row("주문 번호", "orderNo"), _row("주문일", "orderDate"), _row("고객 ID", "customerId"),
+            _row("없는항목", "nothing"), _row("색상", "color")]
+    out = _run(annotate_property_rows(rows, p))
+    by = {r["name"]: r for r in out}
+    # 정확 일치 · 추천 · 넓혀 찾은 추천 — 모두 확정, 표시 이름은 표준 이름
+    for n, sid, disp in (("orderNo", "ORD_NO", "주문번호"), ("orderDate", "ORD_DT", "주문일자"), ("customerId", "CUST_NO", "고객번호")):
+        r = by[n]
+        assert r["standardMatch"] == "confirmed" and r["standardId"] == sid and r["displayName"] == disp, r
+        assert r["standardConfirmedBy"] == "auto" and r["standardConfirmedAt"]
+        prev = json.loads(r["standardPrevJson"])
+        assert prev["standardMatch"] in ("matched", "suggested") and prev["displayName"] == r["originalDisplayName"]
+    assert by["orderNo"]["originalDisplayName"] == "주문 번호"
+    assert by["orderNo"]["standardNote"].startswith("자동 확정(정확 일치")
+    assert by["orderDate"]["standardNote"].startswith("자동 확정(추천")
+    assert by["nothing"]["standardMatch"] == "not_found" and by["nothing"]["displayName"] == "없는항목"
+    # 후보는 있지만 점수 0(닮은 데 없음) — 고르지 않는다
+    assert by["color"]["standardMatch"] == "candidates" and by["color"]["displayName"] == "색상"
+
+
+def test_auto_confirm_one_standard_per_element(fake_url, monkeypatch):
+    monkeypatch.setenv("ROBO_STANDARD_AUTO_CONFIRM", "1")
+    p = McpDataDictionaryProvider(fake_url, timeout_s=5)
+    a = {**_row("고객명", "customerName")}
+    b = {**_row("고객 명", "custName")}            # 같은 요소 · 같은 표준(CUST_NM)이 될 것
+    c = {**_row("고객명", "customerName"), "parentId": "A2"}   # 다른 요소는 따로
+    out = _run(annotate_property_rows([a, b, c], p))
+    confirmed = [r for r in out if r["standardMatch"] == "confirmed"]
+    assert sorted(r["parentId"] for r in confirmed) == ["A1", "A2"]
+    left = [r for r in out if r["standardMatch"] != "confirmed"][0]
+    assert "자동 확정 안 함" in left["standardNote"] and left["displayName"] in ("고객명", "고객 명")
+
+
+def test_auto_confirm_candidate_top_when_no_suggestion(fake_url, monkeypatch):
+    # 추천 기준(0.5) 아래라도 사용 중인 후보 1위가 닮은 데가 있으면 확정(사용자 결정 2026-11-30)
+    from api.features.standard_items.matching import CANDIDATES, MatchResult, auto_pick
+    from api.features.standard_items.contracts import StandardItem
+
+    it_a = StandardItem("고객관리번호", "CUST_MGT_NO", status="사용")
+    it_b = StandardItem("폐기된것", "OLD", status="폐기")
+    r = MatchResult(CANDIDATES, None, (it_b, it_a), "x", (0.4, 0.3), None)
+    assert auto_pick(r) == (it_a, 0.3)                 # 사용 중이 아닌 1위는 건너뛴다
+    assert auto_pick(MatchResult(CANDIDATES, None, (it_a,), "x", (0.0,), None)) is None
 
 
 def test_name_similarity_scale():
@@ -238,6 +293,9 @@ def test_persistence_writes_standard_only_for_annotated_rows():
     assert "p.standardCandidatesJson" in std_q and "p.standardScore" in std_q
     # 기본 upsert 도 확정된 속성의 표시 이름(사람이 표준 이름으로 바꾼 것)은 덮지 않는다
     assert "WHEN p.standardMatch = 'confirmed' THEN p.displayName" in calls[0][0]
+    # 자동 확정 칸도 같이 쓰고, 칸이 없는 행은 null 로 채워 넘긴다
+    assert "p.standardConfirmedBy = row.standardConfirmedBy" in std_q and "p.standardPrevJson" in std_q
+    assert std[0][0]["standardConfirmedBy"] is None and "originalDisplayName" in std[0][0]
 
 
 @pytest.mark.parametrize("json_mode", [False, True])

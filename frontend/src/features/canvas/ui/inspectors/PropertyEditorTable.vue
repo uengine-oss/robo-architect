@@ -76,7 +76,7 @@ function recommendedIdStyle(name, row) {
 const STD_KEYS = [
   'standardMatch', 'standardId', 'standardName', 'standardValueType', 'standardDataLength',
   'standardDecimalLength', 'standardCodeItem', 'standardCandidatesJson', 'standardScore', 'standardNote',
-  'originalDisplayName'
+  'originalDisplayName', 'standardConfirmedBy', 'standardBatchId'
 ]
 function pickStd(p) {
   const out = {}
@@ -205,7 +205,7 @@ function stdBadgeLabel(row) {
   const s = row?.std || {}
   switch (s.standardMatch) {
     case 'matched': return `표준 ${s.standardId || ''}`
-    case 'confirmed': return `✔ ${s.standardId || ''}`
+    case 'confirmed': return `✔ ${s.standardId || ''}${s.standardConfirmedBy === 'auto' ? ' 자동' : ''}`
     case 'suggested': return `추천 ${s.standardId || ''}`
     case 'candidates': return `후보 ${stdCandidateCount(row)}`
     case 'not_found': return '표준 없음'
@@ -222,7 +222,18 @@ function openStdModal(row) {
   stdModal.row = row
   stdModal.open = true
 }
-function onStdApplied(prop) {
+// 팝업 응답 {property, propagated[]} — 이 표의 행과, 캔버스에 올라 있는 요소(전파된 다른 요소 포함)의 속성 목록을 고친다
+function patchCanvasProperty(parentId, prop) {
+  if (!parentId || !canvasStore.isOnCanvas(parentId)) return
+  const node = (canvasStore.nodes || []).find(n => n.id === parentId)
+  const list = Array.isArray(node?.data?.properties) ? node.data.properties : null
+  if (!list || !list.some(p => p?.id === prop.id)) return
+  canvasStore.patchNodeData(parentId, {
+    properties: list.map(p => (p?.id === prop.id ? { ...p, ...pickStd(prop), displayName: prop.displayName ?? p.displayName } : p))
+  })
+}
+function onStdApplied(payload) {
+  const prop = payload?.property || payload
   if (!prop?.id) return
   const next = pickStd(prop)
   for (const list of [state.rows, state.initial]) {
@@ -232,15 +243,17 @@ function onStdApplied(prop) {
     if (prop.displayName != null) r.displayName = String(prop.displayName)
   }
   // 캔버스 노드의 속성 목록도 같이 — 노드 라벨 · 다른 패널이 새 표시 이름을 보게
-  const parentId = props.node?.id
-  const list = Array.isArray(props.node?.data?.properties) ? props.node.data.properties : null
-  if (parentId && list && canvasStore.isOnCanvas(parentId)) {
-    canvasStore.patchNodeData(parentId, {
-      properties: list.map(p => (p?.id === prop.id ? { ...p, ...next, displayName: prop.displayName ?? p.displayName } : p))
-    })
+  patchCanvasProperty(props.node?.id, prop)
+  for (const other of payload?.propagated || []) {
+    for (const list of [state.rows, state.initial]) {   // 같은 요소 안에서 같이 바뀐 행
+      const r = (list || []).find(x => x.id === other.id)
+      if (r) { r.std = pickStd(other); if (other.displayName != null) r.displayName = String(other.displayName) }
+    }
+    patchCanvasProperty(other.parentId, other)
   }
   log.info('standard_item_applied', 'Standard item applied to property.', {
-    propertyId: prop.id, standardMatch: prop.standardMatch, standardId: prop.standardId
+    propertyId: prop.id, standardMatch: prop.standardMatch, standardId: prop.standardId,
+    propagated: (payload?.propagated || []).length
   })
 }
 

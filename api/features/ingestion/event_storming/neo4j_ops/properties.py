@@ -66,7 +66,12 @@ class PropertyOps:
         # `SET p += map` 대신 칸마다 적는다.
         # 사람이 확정한 것(`confirmed`)은 다시 생성해도 **덮지 않는다**(2026-11-30) — 기본 upsert 는
         # 표준 칸을 안 건드리고, 여기서 확정된 노드를 건너뛴다.
-        standard_rows = [r for r in valid_rows if r.get("standardMatch")]
+        # 자동 확정(2026-11-30)이면 확정자 · 되돌릴 자리 · 원래 표시 이름까지 — 행마다 칸을 다 채워 넘긴다
+        # (번역기가 빠진 지도 칸을 다르게 볼 수 있어 null 로 둔다).
+        _CONFIRM_KEYS = ("standardConfirmedBy", "standardConfirmedAt", "standardPrevJson", "originalDisplayName")
+        standard_rows = [
+            {**{k: None for k in _CONFIRM_KEYS}, **r} for r in valid_rows if r.get("standardMatch")
+        ]
         standard_query = """
         UNWIND $rows as row
         MATCH (p:Property {parentType: row.parentType, parentId: row.parentId, name: row.name})
@@ -83,7 +88,11 @@ class PropertyOps:
             p.standardScore = row.standardScore,
             p.standardNote = row.standardNote,
             p.standardSource = row.standardSource,
-            p.standardCheckedAt = row.standardCheckedAt
+            p.standardCheckedAt = row.standardCheckedAt,
+            p.standardConfirmedBy = row.standardConfirmedBy,
+            p.standardConfirmedAt = row.standardConfirmedAt,
+            p.standardPrevJson = row.standardPrevJson,
+            p.originalDisplayName = coalesce(p.originalDisplayName, row.originalDisplayName)
         """
 
         with self.session() as session:
