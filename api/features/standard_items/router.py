@@ -1,44 +1,49 @@
 """표준항목 검색 · 확정 API — 속성 표의 배지 · 검색 팝업이 쓴다(2026-11-30).
 
     GET  /api/standard-items/search?q=주문일          공급원 그대로 조회 + 이 이름 기준 점수
-    POST /api/standard-items/apply   {propertyId, standardId, standardName, applyDisplayName}
-    POST /api/standard-items/revert  {propertyId}     확정 전 표준 칸 · 표시 이름으로 되돌린다
+    POST /api/standard-items/propagation {propertyId, standardId}   같이 바꿀 속성 미리 보기(propagation.py)
+    POST /api/standard-items/apply   {propertyId, standardId, standardName, applyDisplayName, propagateTo[]}
+                                     그 속성 + 고른 속성을 **한 트랜잭션**으로 확정(묶음 id 를 남긴다)
+    POST /api/standard-items/revert  {propertyId}     확정 전으로 — 묶음이면 묶음째
 
-공급원이 꺼져 있으면(`ROBO_STANDARD_MCP_URL` 비어 있음) 셋 다 404 — 화면도 `/api/features` 의
+공급원이 꺼져 있으면(`ROBO_STANDARD_MCP_URL` 비어 있음) 모두 404 — 화면도 `/api/features` 의
 `standardItems: false` 를 보고 배지 · 팝업을 숨긴다(안 정한 기능은 숨김 원칙).
 
 확정은 **조회된 표준만** 받는다. 화면이 보낸 이름 · ID 로 공급원을 다시 물어 같은 ID 가 있을 때만
-쓴다(지어내지 않는다 — matching.py 와 같은 원칙). 이번 판은 그 속성 하나만 바꾼다. 그 속성을 쓰거나
-참조하는 곳까지 따라 바꾸는 것(전파)은 다음 단계 — `2026-11-27/다음-작업-표준항목-매핑.md` C.
+쓴다(지어내지 않는다 — matching.py 와 같은 원칙). 그 속성을 참조하거나 같은 값을 담는 속성은 미리 보기로
+보여 주고, 사람이 고른 것만 같이 바꾼다(전파 — propagation.py · 표시 이름과 표준 칸만, 영문 name 은 그대로).
 
 Property 노드 칸(그래프 쿼리는 AGE 게이트웨이에서도 도는 꼴로만):
-  standardMatch='confirmed' · 표준 칸 · standardConfirmedBy · standardConfirmedAt
-  standardPrevJson    확정 직전 표준 칸 · displayName — revert 가 쓴다
+  standardMatch='confirmed' · 표준 칸 · standardConfirmedBy(사번 · 자동이면 'auto') · standardConfirmedAt
+  standardPrevJson    확정 직전 칸 전부(앞 확정의 되돌릴 자리까지) — revert 가 쓴다, 겹겹이 되돌릴 수 있다
+  standardBatchId     전파로 같이 바뀐 묶음 · standardPropagatedFrom  그 묶음을 일으킨 속성
   originalDisplayName 처음 확정할 때의 표시 이름(한 번만 적는다)
 """
 
 from __future__ import annotations
 
 import json
+import uuid
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from api.features.accounts.guard import current_uid
-from api.features.standard_items.annotate import _search_forms, get_standard_provider
+from api.features.standard_items.annotate import get_standard_provider, lookup_keywords
 from api.features.standard_items.contracts import StandardItem, now_iso
-from api.features.standard_items.matching import CONFIRMED, item_json, rank
+from api.features.standard_items.matching import CONFIRMED, STD_FIELDS, item_json, rank
+from api.features.standard_items.propagation import find_targets, preselect
 from api.platform.neo4j import get_session
 from api.platform.observability.smart_logger import SmartLogger
 
 router = APIRouter(tags=["standard-items"])
 
-_STD_FIELDS = (
-    "standardMatch", "standardId", "standardName", "standardValueType", "standardDataLength",
-    "standardDecimalLength", "standardCodeItem", "standardScore", "standardNote", "standardSource",
-    "standardCheckedAt",
-)
+_STD_FIELDS = STD_FIELDS
+# 되돌릴 자리에 같이 남기는 칸 — 앞 확정(자동 확정 · 앞 묶음)까지 겹겹이 되돌릴 수 있게
+_PREV_EXTRA = ("standardConfirmedBy", "standardConfirmedAt", "standardPrevJson", "standardBatchId",
+               "standardPropagatedFrom")
+_ALL = _STD_FIELDS + _PREV_EXTRA
 
 
 def _provider_or_404():
@@ -49,25 +54,9 @@ def _provider_or_404():
 
 
 async def _lookup(provider, q: str):
-    forms = _search_forms(q)
-    search_many = getattr(provider, "search_many", None)
-    raw = await search_many(forms) if search_many else {f: await provider.search(f) for f in forms}
-    items: list[StandardItem] = []
-    seen: set[tuple] = set()
-    error = None
-    for f in forms:
-        lk = raw.get(f)
-        if lk is None:
-            continue
-        if lk.error:
-            error = error or lk.error
-            continue
-        for it in lk.items:
-            key = (it.standard_korean_name, it.standard_english_id)
-            if key not in seen:
-                seen.add(key)
-                items.append(it)
-    return tuple(items), (None if items else error)
+    """(항목들, 오류, 넓혀 물은 말들) — 자동 붙이기와 같은 길(lookup_keywords)로 묻는다."""
+    lk, widened = (await lookup_keywords(provider, [q]))[q]
+    return lk.items, (None if lk.items else lk.error), widened
 
 
 @router.get("/api/standard-items/search")
@@ -77,11 +66,12 @@ async def search_standard_items(q: str, request: Request) -> dict[str, Any]:
     q = (q or "").strip()
     if not q:
         raise HTTPException(status_code=400, detail="검색어가 필요합니다.")
-    items, error = await _lookup(provider, q)
+    items, error, widened = await _lookup(provider, q)
     return {
         "query": q,
         "source": provider.source,
         "error": error,
+        "widened": widened,
         "items": [item_json(it, sc) for it, sc in rank(q, items)],
     }
 
@@ -91,78 +81,175 @@ class ApplyBody(BaseModel):
     standardId: str
     standardName: str
     applyDisplayName: bool = True
+    propagateTo: list[str] = []
 
 
 class RevertBody(BaseModel):
     propertyId: str
 
 
+class PreviewBody(BaseModel):
+    propertyId: str
+    standardId: str | None = None
+
+
+_READ_COLS = (
+    "p.id AS id, p.displayName AS displayName, p.name AS name, p.parentType AS parentType, "
+    "p.parentId AS parentId, p.originalDisplayName AS originalDisplayName, p.standardPrevJson AS prev, "
+    + ", ".join(f"p.{f} AS {f}" for f in _ALL if f != "standardPrevJson")
+)
+
+
 def _read_property(session, pid: str) -> dict[str, Any]:
-    rec = session.run(
-        "MATCH (p:Property {id: $id}) RETURN p.displayName AS displayName, p.name AS name, "
-        "p.originalDisplayName AS originalDisplayName, p.standardPrevJson AS prev, "
-        + ", ".join(f"p.{f} AS {f}" for f in _STD_FIELDS),
-        id=pid,
-    ).single()
+    rec = session.run(f"MATCH (p:Property {{id: $id}}) RETURN {_READ_COLS}", id=pid).single()
     if rec is None:
         raise HTTPException(status_code=404, detail="속성을 찾지 못했습니다.")
     return dict(rec)
 
 
+def _public(cur: dict[str, Any]) -> dict[str, Any]:
+    return {k: v for k, v in cur.items() if k != "prev"}
+
+
 # 그래프 저장소가 bolt 번역기라 `$v.칸` 지도 접근 · `SET p += map` 대신 칸마다 매개변수로 넘긴다.
-_SET_STD = ", ".join(f"p.{f} = ${f}" for f in _STD_FIELDS)
+_SET_ALL = ", ".join(f"p.{f} = ${f}" for f in _ALL)
 
 
-@router.post("/api/standard-items/apply")
-async def apply_standard_item(body: ApplyBody, request: Request) -> dict[str, Any]:
-    uid = current_uid(request)
-    provider = _provider_or_404()
+def _confirm_one(tx, pid: str, chosen: StandardItem, *, uid: str, source: str, at: str, apply_display: bool,
+                 batch: str | None, from_id: str | None, note: str) -> dict[str, Any]:
+    cur = _read_property(tx, pid)
+    prev = {k: cur.get(k) for k in _ALL if k != "standardPrevJson"}
+    prev["standardPrevJson"] = cur.get("prev")
+    prev["displayName"] = cur.get("displayName")
+    v = {
+        "standardMatch": CONFIRMED,
+        "standardId": chosen.standard_english_id,
+        "standardName": chosen.standard_korean_name,
+        "standardValueType": chosen.value_type,
+        "standardDataLength": chosen.data_length,
+        "standardDecimalLength": chosen.decimal_length,
+        "standardCodeItem": chosen.code_item,
+        "standardScore": None,
+        "standardNote": note,
+        "standardSource": source,
+        "standardCheckedAt": at,
+        "standardConfirmedBy": uid,
+        "standardConfirmedAt": at,
+        "standardPrevJson": json.dumps(prev, ensure_ascii=False),
+        "standardBatchId": batch,
+        "standardPropagatedFrom": from_id,
+    }
+    display = chosen.standard_korean_name if apply_display else cur.get("displayName")
+    tx.run(
+        "MATCH (p:Property {id: $id}) SET " + _SET_ALL + ", "
+        "p.originalDisplayName = coalesce(p.originalDisplayName, p.displayName), "
+        "p.displayName = $display, p.updatedAt = datetime()",
+        id=pid, **v, display=display,
+    )
+    return {"before": cur.get("displayName"), "after": display}
+
+
+def _revert_one(tx, pid: str) -> bool:
+    cur = _read_property(tx, pid)
+    if cur.get("standardMatch") != CONFIRMED or not cur.get("prev"):
+        return False
+    prev = json.loads(cur["prev"])
+    v = {k: prev.get(k) for k in _ALL}
+    tx.run(
+        "MATCH (p:Property {id: $id}) SET " + _SET_ALL + ", p.displayName = $display, p.updatedAt = datetime()",
+        id=pid, **v, display=prev.get("displayName"),
+    )
+    return True
+
+
+def _in_tx(session, work):
+    """한 트랜잭션 — 중간에 실패하면 아무것도 남기지 않는다."""
+    tx = session.begin_transaction()
+    try:
+        result = work(tx)
+        tx.commit()
+        return result
+    except Exception:
+        tx.rollback()
+        raise
+    finally:
+        tx.close()
+
+
+async def _resolve(provider, standard_id: str, standard_name: str) -> StandardItem:
     # 이름과 ID 둘 다로 다시 묻는다 — 도구가 "표준항목명 또는 표준항목ID" 로 찾는다.
-    items, error = await _lookup(provider, body.standardName)
-    chosen = next((it for it in items if (it.standard_english_id or "") == body.standardId.strip()), None)
-    if chosen is None and body.standardId.strip():
-        items2, error2 = await _lookup(provider, body.standardId.strip())
-        chosen = next((it for it in items2 if (it.standard_english_id or "") == body.standardId.strip()), None)
+    sid = standard_id.strip()
+    items, error, _ = await _lookup(provider, standard_name)
+    chosen = next((it for it in items if (it.standard_english_id or "") == sid), None)
+    if chosen is None and sid:
+        items2, error2, _ = await _lookup(provider, sid)
+        chosen = next((it for it in items2 if (it.standard_english_id or "") == sid), None)
         error = error or error2
     if chosen is None:
         raise HTTPException(
             status_code=409 if error else 400,
             detail=f"표준을 다시 찾지 못했습니다({error})" if error else "그 표준이 조회되지 않습니다 — 다시 검색해 고르세요.",
         )
+    return chosen
+
+
+_TARGET_KEYS = ("id", "name", "displayName", "parentType", "parentId", "parentName", "reason",
+                "standardMatch", "standardId", "standardConfirmedBy")
+
+
+@router.post("/api/standard-items/propagation")
+async def preview_propagation(body: PreviewBody, request: Request) -> dict[str, Any]:
+    """확정하면 같이 바꿀 속성 — 찾기만 하고 아무것도 쓰지 않는다."""
+    current_uid(request)
+    _provider_or_404()
+    with get_session() as session:
+        prop = _read_property(session, body.propertyId)
+        targets = find_targets(session, prop)
+    return {
+        "propertyId": body.propertyId,
+        "targets": [{**{k: t.get(k) for k in _TARGET_KEYS}, "selected": preselect(t, body.standardId)} for t in targets],
+    }
+
+
+@router.post("/api/standard-items/apply")
+async def apply_standard_item(body: ApplyBody, request: Request) -> dict[str, Any]:
+    uid = current_uid(request)
+    provider = _provider_or_404()
+    chosen = await _resolve(provider, body.standardId, body.standardName)
+    at = now_iso()
+    wanted = list(dict.fromkeys(t for t in body.propagateTo if t and t != body.propertyId))
+    batch = f"stdb_{uuid.uuid4().hex[:12]}" if wanted else None
 
     with get_session() as session:
-        cur = _read_property(session, body.propertyId)
-        prev = {k: cur.get(k) for k in _STD_FIELDS}
-        prev["displayName"] = cur.get("displayName")
-        new_display = chosen.standard_korean_name if body.applyDisplayName else cur.get("displayName")
-        v = {
-            "standardMatch": CONFIRMED,
-            "standardId": chosen.standard_english_id,
-            "standardName": chosen.standard_korean_name,
-            "standardValueType": chosen.value_type,
-            "standardDataLength": chosen.data_length,
-            "standardDecimalLength": chosen.decimal_length,
-            "standardCodeItem": chosen.code_item,
-            "standardScore": None,
-            "standardNote": f"사람이 확정({uid})",
-            "standardSource": provider.source,
-            "standardCheckedAt": now_iso(),
-        }
-        session.run(
-            "MATCH (p:Property {id: $id}) SET " + _SET_STD + ", "
-            "p.standardConfirmedBy = $uid, p.standardConfirmedAt = $at, p.standardPrevJson = $prev, "
-            "p.originalDisplayName = coalesce(p.originalDisplayName, p.displayName), "
-            "p.displayName = $display, p.updatedAt = datetime()",
-            id=body.propertyId, **v, uid=uid, at=v["standardCheckedAt"],
-            prev=json.dumps(prev, ensure_ascii=False), display=new_display,
-        )
+        prop = _read_property(session, body.propertyId)
+        if wanted:
+            allowed = {t["id"] for t in find_targets(session, prop)}
+            bad = [t for t in wanted if t not in allowed]
+            if bad:
+                raise HTTPException(status_code=400, detail=f"전파 대상이 아닌 속성이 {len(bad)}건 있습니다 — 미리 보기를 다시 여세요.")
+        src_name = prop.get("displayName") or prop.get("name")
+
+        def work(tx):
+            changes = {body.propertyId: _confirm_one(
+                tx, body.propertyId, chosen, uid=uid, source=provider.source, at=at,
+                apply_display=body.applyDisplayName, batch=batch, from_id=None, note=f"사람이 확정({uid})",
+            )}
+            for t in wanted:
+                changes[t] = _confirm_one(
+                    tx, t, chosen, uid=uid, source=provider.source, at=at, apply_display=body.applyDisplayName,
+                    batch=batch, from_id=body.propertyId, note=f"전파 — ‘{src_name}’ 확정을 따라({uid})",
+                )
+            return changes
+
+        changes = _in_tx(session, work)
         out = _read_property(session, body.propertyId)
+        others = [_public(_read_property(session, t)) for t in wanted]
     SmartLogger.log(
         "INFO", "Standard item confirmed", category="standard_items.apply",
         params={"property": body.propertyId, "standardId": chosen.standard_english_id, "by": uid,
-                "displayName": {"before": cur.get("displayName"), "after": new_display}},
+                "batch": batch, "propagated": len(wanted), "changes": changes},
     )
-    return {"property": {"id": body.propertyId, **out}}
+    return {"property": _public(out), "propagated": others, "batchId": batch}
 
 
 @router.post("/api/standard-items/revert")
@@ -173,15 +260,16 @@ async def revert_standard_item(body: RevertBody, request: Request) -> dict[str, 
         cur = _read_property(session, body.propertyId)
         if cur.get("standardMatch") != CONFIRMED or not cur.get("prev"):
             raise HTTPException(status_code=409, detail="확정한 표준이 아니라 되돌릴 것이 없습니다.")
-        prev = json.loads(cur["prev"])
-        v = {k: prev.get(k) for k in _STD_FIELDS}
-        session.run(
-            "MATCH (p:Property {id: $id}) SET " + _SET_STD + ", "
-            "p.standardConfirmedBy = null, p.standardConfirmedAt = null, p.standardPrevJson = null, "
-            "p.displayName = $display, p.updatedAt = datetime()",
-            id=body.propertyId, **v, display=prev.get("displayName"),
-        )
+        batch = cur.get("standardBatchId")
+        ids = [body.propertyId]
+        if batch:
+            ids += sorted(
+                r["id"] for r in session.run("MATCH (p:Property {standardBatchId: $b}) RETURN p.id AS id", b=batch)
+                if r["id"] != body.propertyId
+            )
+        done = _in_tx(session, lambda tx: [pid for pid in ids if _revert_one(tx, pid)])
         out = _read_property(session, body.propertyId)
+        others = [_public(_read_property(session, t)) for t in done if t != body.propertyId]
     SmartLogger.log("INFO", "Standard item reverted", category="standard_items.revert",
-                    params={"property": body.propertyId, "by": uid})
-    return {"property": {"id": body.propertyId, **out}}
+                    params={"property": body.propertyId, "by": uid, "batch": batch, "reverted": len(done)})
+    return {"property": _public(out), "propagated": others, "batchId": batch}

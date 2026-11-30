@@ -581,7 +581,7 @@ def _context_full_tree(context_id: str, request: Request) -> dict[str, Any]:
                 .id, .name, .displayName, .type, .description,
                 .isKey, .isForeignKey, .isRequired,
                 .parentType, .parentId,
-                .standardMatch, .standardId, .standardName, .standardValueType, .standardDataLength, .standardDecimalLength, .standardCodeItem, .standardCandidatesJson, .standardScore, .standardNote, .originalDisplayName
+                .standardMatch, .standardId, .standardName, .standardValueType, .standardDataLength, .standardDecimalLength, .standardCodeItem, .standardCandidatesJson, .standardScore, .standardNote, .originalDisplayName, .standardConfirmedBy, .standardBatchId
             }) as properties
             RETURN pid as parentId, properties
             """
@@ -670,7 +670,7 @@ async def get_all_aggregates_for_viewer(request: Request) -> dict[str, Any]:
     OPTIONAL MATCH (agg)-[:HAS_PROPERTY]->(prop:Property)
     WITH bc, agg, collect(DISTINCT prop {
         .id, .name, .displayName, .type, .description, .isKey, .isForeignKey, .isRequired,
-        .standardMatch, .standardId, .standardName, .standardValueType, .standardDataLength, .standardDecimalLength, .standardCodeItem, .standardCandidatesJson, .standardScore, .standardNote, .originalDisplayName
+        .standardMatch, .standardId, .standardName, .standardValueType, .standardDataLength, .standardDecimalLength, .standardCodeItem, .standardCandidatesJson, .standardScore, .standardNote, .originalDisplayName, .standardConfirmedBy, .standardBatchId
     }) as properties
     ORDER BY bc.name, agg.name
     RETURN {
@@ -845,7 +845,7 @@ async def update_aggregate_properties(
         OPTIONAL MATCH (agg)-[:HAS_PROPERTY]->(prop:Property)
         WITH agg, collect(DISTINCT prop {
             .id, .name, .displayName, .type, .description, .isKey, .isForeignKey, .isRequired,
-            .standardMatch, .standardId, .standardName, .standardValueType, .standardDataLength, .standardDecimalLength, .standardCodeItem, .standardCandidatesJson, .standardScore, .standardNote, .originalDisplayName
+            .standardMatch, .standardId, .standardName, .standardValueType, .standardDataLength, .standardDecimalLength, .standardCodeItem, .standardCandidatesJson, .standardScore, .standardNote, .originalDisplayName, .standardConfirmedBy, .standardBatchId
         }) as properties
         RETURN {
             id: agg.id,

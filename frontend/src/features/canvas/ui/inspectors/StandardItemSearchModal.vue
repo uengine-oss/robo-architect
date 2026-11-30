@@ -4,7 +4,8 @@
  *
  * 서버 `/api/standard-items/*` 가 공급원(포스코 MCP)을 그대로 묻고, 확정할 때 다시 물어 확인한다.
  * 공급원이 꺼진 망에서는 배지도 이 팝업도 나오지 않는다(STANDARD_ITEMS_VISIBLE).
- * 이번 판은 **그 속성 하나**만 바꾼다 — 참조하는 곳까지 같이 바꾸는 것은 다음 단계.
+ * 표준을 고르면 같이 바꿀 속성(FK · CQRS · 같은 Aggregate 의 Command · Event 같은 이름)을 미리 보여 주고,
+ * 체크한 것만 한 트랜잭션으로 같이 확정한다(전파). 되돌리기는 그 묶음을 통째로. 영문 name 은 안 바꾼다.
  */
 import { computed, ref, watch } from 'vue'
 
@@ -22,6 +23,12 @@ const source = ref('')
 const picked = ref(null)
 const applyDisplayName = ref(true)
 const saving = ref(false)
+const widened = ref([]) // 원래 말로 0건이라 서버가 넓혀 물은 말들
+const lastQuery = ref('')
+const targets = ref([]) // 같이 바꿀 속성 미리 보기 — [{id, displayName, parentName, reason, selected, ...}]
+const targetsLoading = ref(false)
+const selectedTargets = computed(() => targets.value.filter((t) => t.selected))
+const PARENT_KO = { Aggregate: 'Aggregate', Command: 'Command', Event: 'Event', ReadModel: 'ReadModel' }
 
 const std = computed(() => props.property?.std || {})
 const candidates = computed(() => {
@@ -44,6 +51,8 @@ async function search() {
     if (!r.ok) throw new Error(body.detail || `검색 실패(${r.status})`)
     items.value = body.items || []
     source.value = body.source || ''
+    widened.value = body.widened || []
+    lastQuery.value = q
     if (body.error) error.value = `표준 미확인: ${body.error}`
     else if (!items.value.length) error.value = '찾은 표준이 없습니다.'
   } catch (e) {
@@ -62,6 +71,8 @@ watch(
     items.value = candidates.value
     picked.value = null
     error.value = ''
+    widened.value = []
+    targets.value = []
     applyDisplayName.value = true
     if (!items.value.length && query.value) search()
   },
@@ -71,6 +82,32 @@ watch(
 function pick(it) {
   if (!it.active) return
   picked.value = it
+  loadTargets(it)
+}
+
+async function loadTargets(it) {
+  if (!props.property?.id) return
+  targetsLoading.value = true
+  targets.value = []
+  try {
+    const r = await fetch('/api/standard-items/propagation', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ propertyId: props.property.id, standardId: it.id })
+    })
+    const body = await r.json().catch(() => ({}))
+    if (!r.ok) throw new Error(body.detail || `같이 바꿀 곳을 못 읽었습니다(${r.status})`)
+    if (picked.value === it) targets.value = body.targets || []
+  } catch (e) {
+    error.value = String(e?.message || e)
+  } finally {
+    targetsLoading.value = false
+  }
+}
+
+function targetNow(t) {
+  if (t.standardMatch === 'confirmed') return `✔ ${t.standardId || ''}${t.standardConfirmedBy === 'auto' ? ' 자동' : ''}`
+  return t.standardId ? `${t.standardMatch} ${t.standardId}` : t.standardMatch || '—'
 }
 
 async function apply() {
@@ -85,12 +122,13 @@ async function apply() {
         propertyId: props.property.id,
         standardId: picked.value.id,
         standardName: picked.value.name,
-        applyDisplayName: applyDisplayName.value
+        applyDisplayName: applyDisplayName.value,
+        propagateTo: selectedTargets.value.map((t) => t.id)
       })
     })
     const body = await r.json().catch(() => ({}))
     if (!r.ok) throw new Error(body.detail || `확정 실패(${r.status})`)
-    emit('applied', body.property)
+    emit('applied', body)
     emit('close')
   } catch (e) {
     error.value = String(e?.message || e)
@@ -111,7 +149,7 @@ async function revert() {
     })
     const body = await r.json().catch(() => ({}))
     if (!r.ok) throw new Error(body.detail || `되돌리기 실패(${r.status})`)
-    emit('applied', body.property)
+    emit('applied', body)
     emit('close')
   } catch (e) {
     error.value = String(e?.message || e)
@@ -150,6 +188,9 @@ function fmtLen(it) {
             <button class="btn" type="submit" :disabled="loading">{{ loading ? '찾는 중…' : '검색' }}</button>
           </form>
 
+          <div v-if="widened.length && items.length" class="std-modal__widened">
+            ‘{{ lastQuery }}’ 로는 없어 {{ widened.map((w) => `‘${w}’`).join(' · ') }} 로 넓혀 찾았습니다.
+          </div>
           <div v-if="error" class="std-modal__error">{{ error }}</div>
 
           <table v-if="items.length" class="std-modal__table">
@@ -177,6 +218,22 @@ function fmtLen(it) {
               </tr>
             </tbody>
           </table>
+          <div v-if="picked" class="std-modal__targets">
+            <div class="std-modal__targets-head">
+              같이 바꿀 곳
+              <span v-if="targetsLoading"> — 찾는 중…</span>
+              <span v-else> — {{ targets.length }}곳 중 {{ selectedTargets.length }}곳 선택</span>
+            </div>
+            <div v-if="!targetsLoading && !targets.length" class="std-modal__muted">
+              이 속성을 참조하거나 같은 값을 담는 다른 속성이 없습니다.
+            </div>
+            <label v-for="t in targets" :key="t.id" class="std-modal__target">
+              <input v-model="t.selected" type="checkbox" />
+              <span class="std-modal__tparent">{{ PARENT_KO[t.parentType] || t.parentType }} · {{ t.parentName }}</span>
+              <span class="std-modal__tname">{{ t.displayName }} <span class="std-modal__mono">({{ t.name }})</span></span>
+              <span class="std-modal__muted">{{ t.reason }} · 지금 {{ targetNow(t) }}</span>
+            </label>
+          </div>
           <div v-if="source" class="std-modal__source">출처 {{ source }}</div>
         </div>
 
@@ -184,11 +241,15 @@ function fmtLen(it) {
           <label class="std-modal__check">
             <input v-model="applyDisplayName" type="checkbox" /> 표시 이름도 표준 이름으로
           </label>
-          <span class="std-modal__hint">이 속성만 바꿉니다 · 영문 이름(name)은 그대로</span>
-          <button v-if="std.standardMatch === 'confirmed'" class="btn" :disabled="saving" @click="revert">확정 되돌리기</button>
+          <span class="std-modal__hint">
+            {{ selectedTargets.length ? `이 속성 + ${selectedTargets.length}곳을 한 번에` : '이 속성만' }} 바꿉니다 · 영문 이름(name)은 그대로
+          </span>
+          <button v-if="std.standardMatch === 'confirmed'" class="btn danger" :disabled="saving" @click="revert">
+            {{ std.standardBatchId ? '확정 되돌리기(같이 바뀐 곳까지)' : '확정 되돌리기' }}
+          </button>
           <button class="btn" @click="emit('close')">취소</button>
           <button class="btn primary" :disabled="!picked || saving" @click="apply">
-            {{ saving ? '적용 중…' : '이 표준으로 확정' }}
+            {{ saving ? '적용 중…' : selectedTargets.length ? `확정 + ${selectedTargets.length}곳` : '이 표준으로 확정' }}
           </button>
         </div>
       </div>
@@ -219,4 +280,19 @@ function fmtLen(it) {
 .std-modal__footer { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--color-border); }
 .std-modal__check { display: flex; align-items: center; gap: 4px; font-size: 0.72rem; }
 .std-modal__hint { flex: 1; color: var(--color-text-light); font-size: 0.68rem; }
+.std-modal__widened { color: var(--color-text-light); }
+.std-modal__targets { border: 1px solid var(--color-border); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; }
+.std-modal__targets-head { font-weight: 700; color: var(--color-text-bright); }
+.std-modal__target { display: grid; grid-template-columns: 18px minmax(120px, 1fr) minmax(140px, 1.3fr) minmax(160px, 1.6fr); gap: 6px; align-items: center; cursor: pointer; }
+.std-modal__tparent { color: var(--color-text-light); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.std-modal__tname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.std-modal__muted { color: var(--color-text-light); font-size: 0.68rem; }
+.btn { border: 1px solid var(--color-border); background: var(--color-bg); color: var(--color-text); padding: 5px 12px; border-radius: var(--radius-sm, 6px); font-size: 0.72rem; line-height: 1.2; cursor: pointer; white-space: nowrap; transition: background 0.15s, border-color 0.15s; }
+.btn:hover:not(:disabled) { background: var(--color-bg-tertiary); border-color: var(--color-text-light); }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.btn.primary { background: var(--color-accent, #3b82f6); border-color: var(--color-accent, #3b82f6); color: #fff; font-weight: 600; }
+.btn.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--color-accent, #3b82f6) 85%, #fff); border-color: transparent; }
+.btn.danger { border-color: rgba(255, 107, 107, 0.35); background: rgba(255, 107, 107, 0.12); color: #ff6b6b; }
+.btn.danger:hover:not(:disabled) { background: rgba(255, 107, 107, 0.22); border-color: rgba(255, 107, 107, 0.5); }
+.std-modal__close:hover { color: var(--color-text-bright); }
 </style>
