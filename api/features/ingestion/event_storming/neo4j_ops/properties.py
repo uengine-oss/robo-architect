@@ -63,10 +63,13 @@ class PropertyOps:
         # 표준항목 칸 — **붙여 본 행만** 쓴다(`standardMatch` 가 있는 행). 공급원이 꺼져 있으면
         # 이 칸은 없고, 예전에 붙은 값도 건드리지 않는다. 그래프 저장소가 bolt 번역기라
         # `SET p += map` 대신 칸마다 적는다.
+        # 사람이 확정한 것(`confirmed`)은 다시 생성해도 **덮지 않는다**(2026-11-30) — 기본 upsert 는
+        # 표준 칸을 안 건드리고, 여기서 확정된 노드를 건너뛴다.
         standard_rows = [r for r in valid_rows if r.get("standardMatch")]
         standard_query = """
         UNWIND $rows as row
         MATCH (p:Property {parentType: row.parentType, parentId: row.parentId, name: row.name})
+        WHERE p.standardMatch IS NULL OR p.standardMatch <> 'confirmed'
         SET p.standardMatch = row.standardMatch,
             p.standardId = row.standardId,
             p.standardName = row.standardName,
@@ -75,6 +78,8 @@ class PropertyOps:
             p.standardDecimalLength = row.standardDecimalLength,
             p.standardCodeItem = row.standardCodeItem,
             p.standardCandidates = row.standardCandidates,
+            p.standardCandidatesJson = row.standardCandidatesJson,
+            p.standardScore = row.standardScore,
             p.standardNote = row.standardNote,
             p.standardSource = row.standardSource,
             p.standardCheckedAt = row.standardCheckedAt

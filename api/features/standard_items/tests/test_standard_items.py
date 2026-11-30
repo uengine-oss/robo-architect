@@ -51,12 +51,55 @@ def test_exact_single_match_attaches(fake_url):
     assert r["name"] == "orderNo"  # 원래 칸은 그대로
 
 
-def test_multiple_exact_leaves_candidates_only(fake_url):
+def test_multiple_exact_suggests_first_and_keeps_both(fake_url):
+    # 2026-11-30: 같은 이름 여럿이면 공급원 순서 1위를 추천(suggested) — 둘 다 후보로 남는다.
     p = McpDataDictionaryProvider(fake_url, timeout_s=5)
     [r] = _run(annotate_property_rows([_row("고객명")], p))
-    assert r["standardMatch"] == "candidates"
-    assert r["standardId"] is None and r["standardName"] is None
+    assert r["standardMatch"] == "suggested"
+    assert r["standardId"] == "CUST_NM" and r["standardName"] == "고객명"
     assert r["standardCandidates"] == ["고객명|CUST_NM|사용", "고객명|CUST_NAME|사용"]
+    assert "같은 이름이 2건" in r["standardNote"]
+    assert r["displayName"] == "고객명" and r["name"] == "x"  # 이름은 안 바꾼다
+
+
+def test_similar_prefix_is_suggested_and_inactive_skipped(fake_url):
+    import json
+
+    p = McpDataDictionaryProvider(fake_url, timeout_s=5)
+    [r] = _run(annotate_property_rows([_row("주문일", "orderDate")], p))
+    assert r["standardMatch"] == "suggested"
+    assert r["standardId"] == "ORD_DT"          # 폐기된 주문일시는 고르지 않는다
+    assert r["standardDataLength"] == 8
+    cands = json.loads(r["standardCandidatesJson"])
+    assert [c["id"] for c in cands] == ["ORD_DT", "ORD_DTTM"]  # 사용 중이 아닌 것은 점수가 깎여 아래로
+    assert cands[0]["active"] is True and cands[1]["active"] is False
+    assert cands[0]["score"] == r["standardScore"] > cands[1]["score"]
+    assert r["name"] == "orderDate"
+
+
+def test_prefix_beats_middle_containment(fake_url):
+    p = McpDataDictionaryProvider(fake_url, timeout_s=5)
+    [r] = _run(annotate_property_rows([_row("고객번호")], p))
+    assert r["standardMatch"] == "suggested"
+    assert r["standardId"] == "CUST_NO_TP"
+
+
+def test_unrelated_is_not_suggested(fake_url):
+    p = McpDataDictionaryProvider(fake_url, timeout_s=5)
+    [r] = _run(annotate_property_rows([_row("색상")], p))
+    assert r["standardMatch"] == "candidates"
+    assert r["standardId"] is None and r["standardScore"] is None
+    assert "추천하지 않음" in r["standardNote"]
+
+
+def test_name_similarity_scale():
+    from api.features.standard_items.matching import SUGGEST_MIN_SCORE, name_similarity
+
+    assert name_similarity("주문 번호", "주문번호") == 1.0
+    assert 0.7 < name_similarity("주문번호", "주문번호구분") < 0.9
+    assert name_similarity("관리번호", "고객관리번호") >= 0.55
+    assert name_similarity("색상", "온도") < SUGGEST_MIN_SCORE
+    assert name_similarity("", "주문번호") == 0.0
 
 
 def test_not_found(fake_url):
@@ -156,6 +199,9 @@ def test_persistence_writes_standard_only_for_annotated_rows():
     std = [rows for q, rows in calls if "p.standardMatch" in q]
     assert len(std) == 1 and [r["name"] for r in std[0]] == ["orderNo"]
     assert "p.standardMatch" not in calls[0][0]  # 기본 upsert 는 표준 칸을 건드리지 않는다
+    std_q = [q for q, _ in calls if "p.standardMatch" in q][0]
+    assert "<> 'confirmed'" in std_q              # 사람이 확정한 것은 다시 생성해도 덮지 않는다
+    assert "p.standardCandidatesJson" in std_q and "p.standardScore" in std_q
 
 
 @pytest.mark.parametrize("json_mode", [False, True])

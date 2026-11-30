@@ -22,18 +22,26 @@ StandardItemProvider.search(keyword) -> StandardLookup(items, source, checked_at
 | 경우 | `standardMatch` | 표준 칸 |
 |---|---|---|
 | 이름(빈칸 무시)이 정확히 같은 것 1건 + 사용 중 | `matched` | 채운다 |
-| 같은 것 여럿 · 같지만 사용 중 아님 · 비슷한 것만 | `candidates` | 비움, `standardCandidates` 에 `이름\|ID\|상태` |
+| 그 밖 — 사용 중인 것 가운데 1위 점수가 `SUGGEST_MIN_SCORE`(0.5) 이상 (2026-11-30) | `suggested` | **1위로 채운다**, `standardScore` · 후보 목록 |
+| 사용 중인 후보 없음 · 1위 점수가 낮음 | `candidates` | 비움, 후보 목록 |
 | 0건 | `not_found` | 비움 |
 | 연결 실패 · 시간 초과 | `unverified` | 비움, `standardNote` 에 이유 |
+| 사람이 화면에서 확정 | `confirmed` | 고른 것 — **다시 생성해도 덮지 않는다**(저장 쿼리가 건너뛴다) |
+
+점수(`name_similarity` · `score_item`): 정확히 같음 1.0 · 앞이나 뒤가 같음 0.7~0.9 · 가운데 포함 0.55 이상 ·
+그 밖 글자 짝(bigram) 겹침 × 0.6. 사용 중이 아닌 것은 × 0.5 이고 **자동으로 고르지 않는다**. 같은 점수는
+공급원 순서. 이름(`name` · `displayName`)은 `suggested` 에서도 바꾸지 않는다 — 확정할 때 사람이 바꾼다.
 
 조회 키워드는 `displayName`(한글). 빈칸을 뺀 꼴(`주문 번호` → `주문번호`)을 먼저 묻는다.
-"사용 중" 판정은 `is_active_status` 한 곳 — 기본 목록은 상수, `.env` `ROBO_STANDARD_ACTIVE_STATUSES` 로 덮는다.
+"사용 중" 판정은 `is_active_status` 한 곳 — 기본 목록은 상수, `.env` `ROBO_STANDARD_ACTIVE_STATUSES` 로 덮는다
+(포스코망 MCP 는 `A`).
 
 ## Property 노드에 생기는 칸
 
 `standardMatch` `standardId` `standardName` `standardValueType` `standardDataLength`
-`standardDecimalLength` `standardCodeItem` `standardCandidates` `standardNote` `standardSource` `standardCheckedAt`
-— 신규 라벨·관계 없음.
+`standardDecimalLength` `standardCodeItem` `standardCandidates`(`이름|ID|상태` 목록)
+`standardCandidatesJson`(점수 · 사용 여부 · 값유형 · 자리수까지 든 JSON — 화면이 읽는다) `standardScore`
+`standardNote` `standardSource` `standardCheckedAt` — 신규 라벨·관계 없음.
 
 ## 미룬 것 — 화면 · 서비스설계서
 

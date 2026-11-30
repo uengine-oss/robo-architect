@@ -9,6 +9,9 @@
   폐기항목  → 정확히 같은 것 1건, 상태 '폐기'
   없는항목  → 0건
   느림      → 3초 뒤 응답(시간 초과 시험)
+  주문일    → 주문일시(폐기) · 주문일자 — 사용 중인 앞 일치를 추천
+  고객번호  → 고객관리번호 · 고객번호구분 — 앞 일치(고객번호구분)가 가운데 포함보다 위
+  색상      → 온도 — 닮지 않아 추천하지 않음
 """
 
 from __future__ import annotations
@@ -47,6 +50,10 @@ DATA: dict[str, list[dict[str, Any]]] = {
     "고객명": [_entry("고객명", "CUST_NM"), _entry("고객명", "CUST_NAME")],
     "폐기항목": [_entry("폐기항목", "OLD_ITEM", status="폐기")],
     "없는항목": [],
+    # 2026-11-30 추천(suggested) 시험 — 같은 이름은 없고 비슷한 것만
+    "주문일": [_entry("주문일시", "ORD_DTTM", status="폐기"), _entry("주문일자", "ORD_DT", dataLength=8)],
+    "고객번호": [_entry("고객관리번호", "CUST_MGT_NO"), _entry("고객번호구분", "CUST_NO_TP")],
+    "색상": [_entry("온도", "TEMP")],
 }
 
 
