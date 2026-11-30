@@ -9,6 +9,10 @@
 #   sudo bash move-storage.sh abort                                # move 가 바꿔 끼우기 전에 멈췄을 때 — 그대로 다시 띄운다
 #   sudo bash move-storage.sh cleanup                              # 며칠 뒤 — 옛 사본을 지워 루트 공간을 돌려받는다
 #
+#   sudo KEEP_COPY=1 bash move-storage.sh abort                    # abort 하되 만들다 만 사본은 남긴다(수십 GB 다시 복사 안 하게)
+#   sudo REUSE_DST=1 bash move-storage.sh move /MSAEZ/…            # 그 사본 위에 달라진 것만 맞춰 옮긴다
+#   일반 계정 podman(rootless, 예: gitea)은 저장소가 따로라 멈추지 않고 그대로 둔다(2026-11-27 포스코망 AP)
+#
 # ## 어떻게 옮기나 — 경로는 그대로, 아래 디스크만 바꾼다(bind mount)
 #
 # `storage.conf` 의 graphroot 를 바꾸는 방법은 쓰지 않는다. podman 은 자기 DB(libpod)에
@@ -20,7 +24,7 @@
 #   1 기록      이미지 · 볼륨 · 컨테이너 목록과 볼륨별 크기 → <대상 옆>/move-record-<시각>/
 #   2 멈춤      떠 있던 컨테이너를 기록(시작 순서)하고 멈춤 → podman 소켓 · 서비스 멈춤
 #   3 복사      rsync -aHAX --numeric-ids (SELinux 라벨 · 하드링크 · overlay xattr 그대로)
-#               → 한 번 더 돌려 차이 0 인지 확인
+#               → 한 번 더 돌려 차이 0 인지 확인(시각만 바뀐 lock 등이 있으면 다시 맞춘다 — 세 번까지)
 #   4 바꿔 끼움  옛 폴더 이름을 storage.before-move-<시각> 으로 바꾸고(같은 디스크라 즉시)
 #               빈 폴더에 bind mount · /etc/fstab 에 한 줄(백업을 남김)
 #   5 대조      podman 이 보는 이미지 · 볼륨 · 컨테이너 · 볼륨 크기가 기록과 같은지
@@ -85,12 +89,13 @@ stop_podman() {
   n=$(podman ps -q | wc -l)
   [ "$n" = 0 ] || die "아직 떠 있는 컨테이너 $n 개 — podman ps"
   # conmon 은 stop 뒤 정리를 마치고 곧(1초 안팎) 끝난다 — 기다린다. 좀비(Z)는 이미 끝난 것.
+  # root 것만 본다 — 일반 계정 podman(rootless, 예: gitea)은 저장소가 따로라 무관(11-27 포스코망 AP)
   local w
   for w in $(seq 1 30); do
-    ps -eo stat=,comm= | awk '$2 == "conmon" && $1 !~ /^Z/ {found=1} END {exit !found}' || break
+    ps -eo user=,stat=,comm= | awk '$1 == "root" && $3 == "conmon" && $2 !~ /^Z/ {found=1} END {exit !found}' || break
     sleep 1
   done
-  if ps -eo stat=,comm= | awk '$2 == "conmon" && $1 !~ /^Z/ {found=1} END {exit !found}'; then
+  if ps -eo user=,stat=,comm= | awk '$1 == "root" && $3 == "conmon" && $2 !~ /^Z/ {found=1} END {exit !found}'; then
     die "30초 기다려도 conmon 이 남아 있다 — ps -ef | grep conmon"
   fi
   # 저장소 안의 마운트: 컨테이너 merged(멈추면 곧 풀린다) · overlay 폴더의 자기 bind(containers/storage 가 건다)
@@ -152,7 +157,10 @@ check)
   FREE=$(df -B1 --output=avail "$MNT" | tail -1)
   say "  대상 여유 $(numfmt --to=iec "$FREE")"
   [ "$FREE" -gt $((USED * 12 / 10)) ] && ok "여유가 저장소의 1.2배를 넘는다" || die "대상 여유가 모자란다"
-  if [ -e "$DST" ] && [ -n "$(ls -A "$DST" 2>/dev/null)" ]; then die "대상 폴더가 비어 있지 않다: $DST"; fi
+  if [ -e "$DST" ] && [ -n "$(ls -A "$DST" 2>/dev/null)" ]; then
+    [ "${REUSE_DST:-}" = 1 ] || die "대상 폴더가 비어 있지 않다: $DST — 전에 만든 사본이면 REUSE_DST=1 로 그 위에 맞춘다"
+    warn "대상에 사본이 있다 — REUSE_DST=1: 그 위에 원본과 똑같이 맞춘다(--delete)"
+  fi
   ok "대상 폴더가 없거나 비어 있다"
   step "멈출 컨테이너(떠 있는 것 — 다른 앱 포함)"
   if [ -n "$(podman ps -q)" ]; then
@@ -181,7 +189,10 @@ move)
   ! grep -qF "$TAG" "$FSTAB" || die "fstab 에 이 스크립트 줄이 이미 있다 — 재부팅 때 두 번 걸린다: grep robo $FSTAB"
   [ "$(pinfo '{{.Store.GraphRoot}}')" = "$SRC" ] || die "graphroot 가 $SRC 가 아니다"
   fstype_check "$DST"
-  if [ -e "$DST" ] && [ -n "$(ls -A "$DST" 2>/dev/null)" ]; then die "대상 폴더가 비어 있지 않다: $DST"; fi
+  if [ -e "$DST" ] && [ -n "$(ls -A "$DST" 2>/dev/null)" ]; then
+    [ "${REUSE_DST:-}" = 1 ] || die "대상 폴더가 비어 있지 않다: $DST — 전에 만든 사본이면 REUSE_DST=1 로 그 위에 맞춘다"
+    warn "대상에 사본이 있다 — REUSE_DST=1: 그 위에 원본과 똑같이 맞춘다(--delete)"
+  fi
   TS=$(date +%Y%m%d-%H%M%S)
   REC="$(dirname "$DST")/move-record-$TS"; OLD="$SRC.before-move-$TS"
 
@@ -210,9 +221,20 @@ EOF
 
   step "3 복사 $SRC → $DST"
   mkdir -p "$DST"
-  rsync -aHAX --numeric-ids --info=progress2 "$SRC/" "$DST/"
-  left=$(rsync -aHAXn --numeric-ids --delete --itemize-changes "$SRC/" "$DST/" | wc -l)
-  [ "$left" = 0 ] || die "두 번째 rsync 에 차이 $left 줄 — 옛 자리는 그대로다(컨테이너는 멈춘 채). 다시 move 전에 $STATE · $DST 확인"
+  # --delete: 대상이 이전 사본(REUSE_DST)이어도 원본과 똑같이 맞춘다. 빈 대상이면 지울 것이 없다.
+  rsync -aHAX --numeric-ids --delete --info=progress2 "$SRC/" "$DST/"
+  # 멈춘 뒤에도 root podman 명령 한 번이면 storage.lock · overlay/ · backingFsBlockDev 의 시각이 바뀐다
+  # (2026-11-27 포스코망 AP: 50GB 복사 뒤 3줄 차이). 내용 차이가 아니므로 다시 맞추고 다시 잰다 — 세 번까지.
+  left=1
+  for pass in 1 2 3; do
+    rsync -aHAXn --numeric-ids --delete --itemize-changes "$SRC/" "$DST/" > "$REC/rsync-diff-$pass.txt"
+    left=$(wc -l < "$REC/rsync-diff-$pass.txt")
+    [ "$left" = 0 ] && break
+    warn "차이 $left 줄(확인 $pass) — 다시 맞춘다: $(head -3 "$REC/rsync-diff-$pass.txt" | awk '{print $NF}' | tr '
+' ' ')"
+    rsync -aHAX --numeric-ids --delete "$SRC/" "$DST/"
+  done
+  [ "$left" = 0 ] || die "세 번 맞춰도 차이 $left 줄 — 무엇이 계속 쓴다(다른 창의 sudo podman · 타이머?). 옛 자리는 그대로다(컨테이너는 멈춘 채). $REC/rsync-diff-3.txt 를 보고 abort(사본을 남기려면 KEEP_COPY=1)"
   ok "차이 0"
   sed -i 's/^PHASE=.*/PHASE=copied/' "$STATE"
   if [ "$(getenforce 2>/dev/null || echo Disabled)" != Disabled ]; then  # SELinux 라벨이 그대로 왔나 — 다르면 컨테이너가 볼륨을 못 읽는다
@@ -297,8 +319,13 @@ abort)
   [ -d "$SRC/libpod" ] || [ -d "$SRC/overlay" ] || die "$SRC 에 저장소가 안 보인다 — 손대지 않는다"
   step "옛 자리 그대로 다시 띄움"
   start_recorded "$REC/running.txt"
-  step "만들다 만 사본 지움: $DST"
-  rm -rf --one-file-system "$DST"
+  if [ "${KEEP_COPY:-}" = 1 ]; then
+    step "만들다 만 사본은 남김: $DST"
+    say "  다시 옮길 때: sudo REUSE_DST=1 bash $0 move $DST — 달라진 것만 맞춘다"
+  else
+    step "만들다 만 사본 지움: $DST"
+    rm -rf --one-file-system "$DST"
+  fi
   mv "$STATE" "$REC/state.aborted"
   ok "처음 상태 — 다시 하려면 check 부터"
   ;;
