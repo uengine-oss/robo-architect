@@ -580,7 +580,8 @@ def _context_full_tree(context_id: str, request: Request) -> dict[str, Any]:
             WITH pid, collect(prop {
                 .id, .name, .displayName, .type, .description,
                 .isKey, .isForeignKey, .isRequired,
-                .parentType, .parentId
+                .parentType, .parentId,
+                .standardMatch, .standardId, .standardName, .standardValueType, .standardDataLength, .standardDecimalLength, .standardCodeItem, .standardCandidatesJson, .standardScore, .standardNote, .originalDisplayName
             }) as properties
             RETURN pid as parentId, properties
             """
@@ -668,7 +669,8 @@ async def get_all_aggregates_for_viewer(request: Request) -> dict[str, Any]:
     OPTIONAL MATCH (bc)-[:HAS_AGGREGATE]->(agg:Aggregate)
     OPTIONAL MATCH (agg)-[:HAS_PROPERTY]->(prop:Property)
     WITH bc, agg, collect(DISTINCT prop {
-        .id, .name, .displayName, .type, .description, .isKey, .isForeignKey, .isRequired
+        .id, .name, .displayName, .type, .description, .isKey, .isForeignKey, .isRequired,
+        .standardMatch, .standardId, .standardName, .standardValueType, .standardDataLength, .standardDecimalLength, .standardCodeItem, .standardCandidatesJson, .standardScore, .standardNote, .originalDisplayName
     }) as properties
     ORDER BY bc.name, agg.name
     RETURN {
@@ -842,7 +844,8 @@ async def update_aggregate_properties(
         MATCH (agg:Aggregate {id: $aggregate_id})
         OPTIONAL MATCH (agg)-[:HAS_PROPERTY]->(prop:Property)
         WITH agg, collect(DISTINCT prop {
-            .id, .name, .type, .description, .isKey, .isForeignKey, .isRequired
+            .id, .name, .displayName, .type, .description, .isKey, .isForeignKey, .isRequired,
+            .standardMatch, .standardId, .standardName, .standardValueType, .standardDataLength, .standardDecimalLength, .standardCodeItem, .standardCandidatesJson, .standardScore, .standardNote, .originalDisplayName
         }) as properties
         RETURN {
             id: agg.id,

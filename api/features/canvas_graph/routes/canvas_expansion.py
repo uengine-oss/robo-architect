@@ -217,7 +217,8 @@ def _fetch_properties_by_parent_id(session: Any, parent_ids: list[str]) -> dict[
     WITH pid, collect(prop {
         .id, .name, .displayName, .type, .description,
         .isKey, .isForeignKey, .isRequired,
-        .parentType, .parentId
+        .parentType, .parentId,
+        .standardMatch, .standardId, .standardName, .standardValueType, .standardDataLength, .standardDecimalLength, .standardCodeItem, .standardCandidatesJson, .standardScore, .standardNote, .originalDisplayName
     }) as properties
     RETURN pid as parentId, properties
     """

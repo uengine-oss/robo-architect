@@ -6,6 +6,9 @@
 # CR 을 걷어내고 확인까지 한다), 2026-10-16 에 굽기 가이드가 부르게 된
 # scripts/fetch-templates.sh 가 같은 자리에 섰다.
 *.sh text eol=lf
+# nginx entrypoint 가 source 하는 .envsh 도 같다(docker/nginx/15-robo-api-upstream.envsh) — CR 이 붙으면
+# 변수 값 끝에  이 들어가 resolver 줄이 깨진다. Windows 에서 web 을 구울 때를 막는다.
+*.envsh text eol=lf
 
 # `.env.example` 도 **언제나 LF** 로 받는다.
 #

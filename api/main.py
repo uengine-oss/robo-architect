@@ -552,6 +552,10 @@ from api.features.readmodel_cqrs.router import router as readmodel_cqrs_router
 
 app.include_router(readmodel_cqrs_router)
 
+# 표준항목(데이터 사전) 검색 · 확정 — ROBO_STANDARD_MCP_URL 이 비면 404(2026-11-30)
+from api.features.standard_items.router import router as standard_items_router  # noqa: E402
+app.include_router(standard_items_router)
+
 # Claude Code terminal WebSocket
 from api.features.claude_code.router import router as claude_code_router
 app.include_router(claude_code_router)

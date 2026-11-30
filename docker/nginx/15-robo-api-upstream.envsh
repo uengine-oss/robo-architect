@@ -1,0 +1,24 @@
+#!/bin/sh
+# Architect API 로 넘기는 방식을 고른다 — nginx 이미지 entrypoint 가 envsubst 보다 먼저 source 한다.
+#
+# 왜: proxy_pass 에 이름을 그대로 적으면 nginx 는 **뜰 때 한 번만** IP 를 찾는다. architect-api 만
+#   다시 만들면(IP 가 바뀜) web 이 옛 IP 로 보내 /api 가 전부 502 가 된다
+#   (2026-11-27 포스코망 AP: "connect() failed (113: Host is unreachable)" → restart web 으로 넘김).
+#
+# 컨테이너 DNS(docker 127.0.0.11 · podman aardvark)로 이름이 풀리면 → resolver + 변수로 **요청 때마다**
+#   다시 찾는다(10초 캐시). 안 풀리면(DNS 없는 망 — 이름이 /etc/hosts 에만 있다) → 예전처럼 고정.
+#   resolver 는 /etc/hosts 를 안 보므로, 그런 망에서 다시 찾기를 켜면 오히려 늘 502 다.
+
+host=${ARCHITECT_API_UPSTREAM%%:*}
+ns=$(awk '/^nameserver/ { print $2; exit }' /etc/resolv.conf 2>/dev/null)
+case $ns in *:*) ns_conf="[$ns]" ;; *) ns_conf=$ns ;; esac
+
+if [ -n "$ns" ] && nslookup "$host" "$ns" >/dev/null 2>&1; then
+  export ROBO_RESOLVER_DIRECTIVE="resolver $ns_conf valid=10s ipv6=off;"
+  export ROBO_API_PROXY_PASS='$robo_api_upstream'
+  echo "15-robo-api-upstream: $ARCHITECT_API_UPSTREAM 을 요청 때마다 다시 찾는다(resolver $ns_conf)"
+else
+  export ROBO_RESOLVER_DIRECTIVE="# resolver 없음 — $host 가 컨테이너 DNS($ns)로 안 풀린다. 뜰 때 한 번 찾는다"
+  export ROBO_API_PROXY_PASS="http://$ARCHITECT_API_UPSTREAM"
+  echo "15-robo-api-upstream: $host 가 DNS 로 안 풀려 고정으로 넘긴다 — architect-api 를 다시 만들면 web 도 다시 띄운다"
+fi

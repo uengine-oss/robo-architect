@@ -35,7 +35,9 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 REPO=uengine-oss/robo-architect
-API=robo-posco-web-architect-api-1
+# 컨테이너 이름 앞 — compose 파일의 `name:` 과 같다. COMPOSE_PROJECT_NAME 으로 바꾸면 따라간다(이 PC 시험용).
+PROJ=${COMPOSE_PROJECT_NAME:-robo-posco-web}
+API=$PROJ-architect-api-1
 
 [[ ${EUID:-$(id -u)} -ne 0 ]] || { echo "sudo 없이 돌린다 — bash update.sh …  (curl 이 프록시를 써야 한다)" >&2; exit 1; }
 # 분할이면 첫 인자로 어느 서버인지 — check.sh 와 같은 이름(split.db · split.ap)
@@ -45,7 +47,7 @@ case ${1:-} in
   split.ap) ROLE=ap; shift ;;
 esac
 case $ROLE in
-  db) DC=(sudo docker compose -f docker-compose.split.db.yml); HEALTH_OF=robo-posco-web-authority-1 ;;
+  db) DC=(sudo docker compose -f docker-compose.split.db.yml); HEALTH_OF=$PROJ-authority-1 ;;
   ap) DC=(sudo docker compose -f docker-compose.split.ap.yml); HEALTH_OF=$API ;;
   *)  DC=(sudo docker compose); HEALTH_OF=$API ;;
 esac
@@ -140,12 +142,13 @@ done
 echo "[5] 바꿔 띄우기 ($ROLE)"
 # 그래프 DB → graph-init(앱 role · 고정 graph 둘) → 권한 표(authority-init) — DB 가 있는 쪽(통합 · DB)에서만.
 # 셋 다 다시 돌려도 안전하다. AGE 판 첫 기동은 **새 볼륨**(graph_age_data)이라 이 순서가 없으면
-# authority-init 이 빈 DB 에 붙다 멈춘다.
+# authority-init 이 빈 DB 에 붙다 멈춘다. 아래 첫 장은 --no-deps 라, 처음 설치하는 서버에서 데이터 장이
+# 끝내 안 만들어지지 않도록 여기서 먼저 만든다(2026-11-27 포스코망 DB: "failed to resolve host graph-db").
 if [[ $ROLE != ap ]]; then
   "${DC[@]}" up -d --no-deps --pull never graph-db
   printf '  graph-db 기다림'
   for _ in $(seq 1 60); do
-    s=$(health robo-posco-web-graph-db-1); [[ $s == healthy ]] && break
+    s=$(health "$PROJ-graph-db-1"); [[ $s == healthy ]] && break
     printf ' .'; sleep 5
   done
   echo " → $s"
@@ -154,6 +157,9 @@ if [[ $ROLE != ap ]]; then
     { echo "graph-init 실패 — 위 로그" >&2; exit 1; }
   "${DC[@]}" up -d --force-recreate --no-deps --pull never authority-init
 fi
+# Bolt 게이트웨이(graph-bolt) — 통합 · AP 에 있다(분리 판에서는 AP 쪽). 첫 장 architect-api 가 --no-deps 라
+# 처음 설치하는 서버에서도 먼저 만들어 둔다. 이미 떠 있고 설정이 같으면 compose 가 그대로 둔다.
+[[ $ROLE == db ]] || "${DC[@]}" up -d --no-deps --pull never graph-bolt
 # 먼저 띄워 기다릴 장 — 통합 · AP 는 architect-api, DB 는 authority
 first=architect-api; [[ $ROLE == db ]] && first=authority
 if [[ " $FORCE " == *" $first "* ]]; then

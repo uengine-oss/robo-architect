@@ -15,6 +15,12 @@ name: robo-posco-web
 x-labels: &labels
   org.uengine.robo.topology: posco-web
 
+x-extra-hosts: &extra-hosts
+  - "${ROBO_EXTRA_HOST_1:-robo-unused-host-1:127.0.0.1}"
+  - "${ROBO_EXTRA_HOST_2:-robo-unused-host-2:127.0.0.1}"
+  - "${ROBO_EXTRA_HOST_3:-robo-unused-host-3:127.0.0.1}"
+  - "${ROBO_EXTRA_HOST_4:-robo-unused-host-4:127.0.0.1}"
+
 services:
   web:
     image: ghcr.io/uengine-oss/robo-posco-web:delivery
@@ -41,6 +47,7 @@ services:
     image: ghcr.io/uengine-oss/robo-posco-architect-api:delivery
     restart: unless-stopped
     labels: *labels
+    extra_hosts: *extra-hosts
     # 메모리 상한 손잡이 — 기본 **0 = 제한 없음**(지금 동작 그대로).
     # 한 대에 열한 서비스가 같이 사니, 분석 하나가 번지면 같은 서버의 DB 까지 굶는다.
     # 걸 값과 잰 값은 .env.example 의 `ROBO_MEM_*` 절에 적어 두었다.

@@ -254,7 +254,8 @@ def build_context_full_tree(context_id: str) -> dict[str, Any] | None:
             WITH pid, collect(prop {
                 .id, .name, .displayName, .type, .description,
                 .isKey, .isForeignKey, .isRequired,
-                .parentType, .parentId
+                .parentType, .parentId,
+                .standardMatch, .standardId, .standardName, .standardValueType, .standardDataLength, .standardDecimalLength, .standardCodeItem, .standardCandidatesJson, .standardScore, .standardNote, .originalDisplayName
             }) as properties
             RETURN pid as parentId, properties
             """

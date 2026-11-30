@@ -1,18 +1,23 @@
-"""속성 ↔ 표준항목 맞추기 규칙 — **지어내지 않는다.**
+"""속성 ↔ 표준항목 맞추기 규칙 — **지어내지 않는다**(조회된 표준 안에서만 고른다).
 
 - 속성 한글 이름(displayName)으로 조회한 결과에서 표준항목명이 **정확히 같은 것**(빈칸만 무시)
   이 **하나**이고, 그 상태가 **사용 중**이면 붙인다(`matched`).
-- 정확히 같은 것이 여럿 · 같은 것이 있으나 사용 중이 아님 · 비슷한 것만 있음 → **후보만** 남긴다
-  (`candidates`). 표준 칸은 비운다.
+- 그 밖에는 조회 결과에 **점수**를 매겨(`score_item`) 사용 중인 것 가운데 1위를 **추천**으로 붙인다
+  (`suggested`, 2026-11-30 · "검색 결과 중 가장 높은 것을 결과에 매핑"). 사람이 화면에서 확인하거나
+  바꾼다 — 확정하면 `confirmed` 가 되고 다시 생성해도 덮이지 않는다(저장 쿼리).
+- 사용 중인 후보가 없거나 1위 점수가 `SUGGEST_MIN_SCORE` 아래면 **후보만** 남긴다(`candidates`).
 - 결과가 없으면 `not_found`, 조회가 실패하면 `unverified`(표준 미확인).
 
-"사용 중" 판정은 `is_active_status` **한 곳**에서만 한다. `standardItemStatus` 의 실제 값 목록은
-아직 모른다(포스코망에서 probe 로 잰다). 그래서 목록은 상수로 두고, 이미지를 다시 굽지 않고 고칠
-수 있게 `.env` 의 `ROBO_STANDARD_ACTIVE_STATUSES`(쉼표 구분)로 덮어쓸 수 있다.
+이름은 바꾸지 않는다 — `suggested` 도 표준 칸만 채운다. 이름을 표준에 맞추는 것은 사람이 확정할 때.
+
+"사용 중" 판정은 `is_active_status` **한 곳**에서만 한다. 목록은 상수로 두고, 이미지를 다시 굽지
+않고 고칠 수 있게 `.env` 의 `ROBO_STANDARD_ACTIVE_STATUSES`(쉼표 구분)로 덮어쓸 수 있다
+(포스코망 MCP 의 값은 `A` — 2026-11-27 probe).
 """
 
 from __future__ import annotations
 
+import json
 import os
 import re
 from dataclasses import dataclass
@@ -21,7 +26,7 @@ from typing import Any
 from api.features.standard_items.contracts import StandardItem, StandardLookup
 
 # 사용 중으로 보는 standardItemStatus 값 — **현장에서 재서 고친다.**
-# 대소문자·빈칸은 무시하고 비교한다. 여기에 없는 값(빈 값 포함)은 "사용 중 아님" → 후보로만 남는다.
+# 대소문자·빈칸은 무시하고 비교한다. 여기에 없는 값(빈 값 포함)은 "사용 중 아님" → 자동으로 고르지 않는다.
 ACTIVE_STATUS_VALUES: frozenset[str] = frozenset(
     {"사용", "사용중", "Y", "USE", "USED", "ACTIVE"}
 )
@@ -29,7 +34,15 @@ ACTIVE_STATUS_VALUES: frozenset[str] = frozenset(
 # 후보는 몇 건까지 남기나 — 화면/설계서에서 사람이 고를 만큼만.
 MAX_CANDIDATES = 5
 
+# 추천(suggested)으로 붙일 최소 점수. 아래면 후보만 — '색상' 에 '온도' 를 붙이지 않게.
+# 0.5 는 "한쪽이 다른 쪽에 들어 있다" 또는 글자 짝이 꽤 겹친다는 뜻이다. 현장 MCP 로 재서 고친다.
+SUGGEST_MIN_SCORE = 0.5
+# 사용 중이 아닌 표준의 점수 배수 — 같은 이름이어도 사용 중인 비슷한 것보다 아래로.
+INACTIVE_FACTOR = 0.5
+
 MATCHED = "matched"
+SUGGESTED = "suggested"
+CONFIRMED = "confirmed"
 CANDIDATES = "candidates"
 NOT_FOUND = "not_found"
 UNVERIFIED = "unverified"
@@ -56,10 +69,58 @@ def is_active_status(status: str | None) -> bool:
 
 @dataclass(frozen=True)
 class MatchResult:
-    state: str                               # matched | candidates | not_found | unverified
+    state: str                               # matched | suggested | candidates | not_found | unverified
     item: StandardItem | None
     candidates: tuple[StandardItem, ...]
     note: str | None = None
+    scores: tuple[float, ...] = ()           # candidates 와 같은 순서
+    score: float | None = None               # item 의 점수
+
+
+def _bigrams(s: str) -> list[str]:
+    return [s[i:i + 2] for i in range(len(s) - 1)] if len(s) > 1 else ([s] if s else [])
+
+
+def name_similarity(a: str | None, b: str | None) -> float:
+    """두 이름이 얼마나 같은가(0~1) — 빈칸 무시 · 대소문자 무시.
+
+    1.0          정확히 같음
+    0.7 ~ 0.9    한쪽이 다른 쪽의 앞이나 뒤(`주문번호` ↔ `주문번호구분`) — 겹친 길이 비율만큼 더
+    0.55 이상    한쪽이 다른 쪽 가운데에 들어 있음(`관리번호` ⊂ `고객관리번호`)
+    그 밖        글자 짝(bigram) 겹침(Dice) × 0.6
+
+    한글 표준항목명은 낱말이 붙어 있어(`주문번호구분`) 형태소 대신 글자 짝으로 잰다.
+    """
+    x, y = normalize_name(a).upper(), normalize_name(b).upper()
+    if not x or not y:
+        return 0.0
+    if x == y:
+        return 1.0
+    short, long_ = (x, y) if len(x) <= len(y) else (y, x)
+    if long_.startswith(short) or long_.endswith(short):
+        return round(0.7 + 0.2 * len(short) / len(long_), 4)
+    bx, by = _bigrams(x), _bigrams(y)
+    pool = list(by)
+    hit = 0
+    for g in bx:
+        if g in pool:
+            pool.remove(g)
+            hit += 1
+    dice = 2 * hit / (len(bx) + len(by)) if bx and by else 0.0
+    if short in long_:
+        return round(max(dice, 0.55), 4)
+    return round(0.6 * dice, 4)
+
+
+def score_item(display_name: str, item: StandardItem) -> float:
+    """조회된 표준 하나의 점수. 사용 중이 아니면 깎는다(그리고 자동으로 고르지 않는다)."""
+    s = name_similarity(display_name, item.standard_korean_name)
+    return round(s if is_active_status(item.status) else s * INACTIVE_FACTOR, 4)
+
+
+def rank(display_name: str, items: tuple[StandardItem, ...]) -> list[tuple[StandardItem, float]]:
+    """점수 높은 순. 같은 점수는 공급원이 준 순서를 지킨다(sorted 는 안정 정렬)."""
+    return sorted(((it, score_item(display_name, it)) for it in items), key=lambda p: -p[1])
 
 
 def match_property(display_name: str, lookup: StandardLookup) -> MatchResult:
@@ -70,26 +131,55 @@ def match_property(display_name: str, lookup: StandardLookup) -> MatchResult:
 
     target = normalize_name(display_name)
     exact = [it for it in lookup.items if normalize_name(it.standard_korean_name) == target]
-    if len(exact) == 1:
-        it = exact[0]
-        if is_active_status(it.status):
-            return MatchResult(MATCHED, it, (), None)
-        return MatchResult(
-            CANDIDATES, None, (it,), f"이름은 같으나 상태가 사용 중이 아님({it.status or '빈 값'})"
-        )
+    if len(exact) == 1 and is_active_status(exact[0].status):
+        return MatchResult(MATCHED, exact[0], (), None, (), 1.0)
+
+    ranked = rank(display_name, lookup.items)[:MAX_CANDIDATES]
+    cands = tuple(it for it, _ in ranked)
+    scores = tuple(sc for _, sc in ranked)
+    active = [(it, sc) for it, sc in ranked if is_active_status(it.status)]
+
     if len(exact) > 1:
-        return MatchResult(
-            CANDIDATES, None, tuple(exact[:MAX_CANDIDATES]), f"같은 이름이 {len(exact)}건"
-        )
-    return MatchResult(
-        CANDIDATES, None, tuple(lookup.items[:MAX_CANDIDATES]), "같은 이름 없음 — 비슷한 것만"
-    )
+        why = f"같은 이름이 {len(exact)}건"
+    elif len(exact) == 1:
+        why = f"이름은 같으나 상태가 사용 중이 아님({exact[0].status or '빈 값'})"
+    else:
+        why = "같은 이름 없음"
+    if active and active[0][1] >= SUGGEST_MIN_SCORE:
+        top, sc = active[0]
+        return MatchResult(SUGGESTED, top, cands, f"{why} — 가장 가까운 것을 추천(확인 필요)", scores, sc)
+    tail = "사용 중인 후보 없음" if not active else f"가장 가까운 것도 점수 {active[0][1]:.2f} — 추천하지 않음"
+    return MatchResult(CANDIDATES, None, cands, f"{why} — {tail}", scores, None)
+
+
+def item_json(item: StandardItem, score: float | None = None) -> dict[str, Any]:
+    """화면 · API 가 쓰는 표준 한 건의 꼴."""
+    return {
+        "id": item.standard_english_id,
+        "name": item.standard_korean_name,
+        "status": item.status,
+        "active": is_active_status(item.status),
+        "score": score,
+        "valueType": item.value_type,
+        "dataLength": item.data_length,
+        "decimalLength": item.decimal_length,
+        "codeItem": item.code_item,
+        "dept": item.supervisory_dept,
+        "definition": item.definition,
+    }
+
+
+def candidates_json(result: MatchResult) -> str:
+    """후보를 구조로 — 그래프 저장소가 지도 목록을 못 넣어 JSON 문자열 하나로 둔다(화면이 읽는다)."""
+    sc = result.scores or (None,) * len(result.candidates)
+    return json.dumps([item_json(c, s) for c, s in zip(result.candidates, sc)], ensure_ascii=False)
 
 
 def property_standard_fields(result: MatchResult, lookup: StandardLookup) -> dict[str, Any]:
     """Property 노드에 쓸 칸. 붙이지 않을 때는 표준 칸을 **None 으로** 둔다(예전 값을 남기지 않는다).
 
-    그래프 저장소에 지도 목록을 못 넣으므로 후보는 `이름|ID|상태` 문자열 목록으로 둔다.
+    후보는 둘로 남긴다 — 예전 꼴 `이름|ID|상태` 문자열 목록(`standardCandidates`)과 점수까지 든
+    JSON(`standardCandidatesJson`). 이름(`name` · `displayName`)은 여기서 바꾸지 않는다.
     """
     it = result.item
     return {
@@ -104,6 +194,8 @@ def property_standard_fields(result: MatchResult, lookup: StandardLookup) -> dic
             f"{c.standard_korean_name}|{c.standard_english_id or ''}|{c.status or ''}"
             for c in result.candidates
         ],
+        "standardCandidatesJson": candidates_json(result),
+        "standardScore": result.score,
         "standardNote": result.note,
         "standardSource": lookup.source,
         "standardCheckedAt": lookup.checked_at,

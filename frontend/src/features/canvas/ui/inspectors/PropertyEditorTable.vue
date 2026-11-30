@@ -4,6 +4,10 @@ import { createLogger, newOpId } from '@/app/logging/logger'
 import { useTerminologyStore } from '@/features/terminology/terminology.store'
 // 043-fix — 미리보기(Data) 중에는 라이브 CQRS 참조 검사를 건너뛴다(제안 diff 대상).
 import { isAnyPreviewActive } from '@/app/previewSession'
+// 표준항목(데이터 사전) 배지 · 검색 팝업 — 공급원이 있는 망(포스코)에서만 보인다(2026-11-30)
+import { STANDARD_ITEMS_VISIBLE } from '@/app/featureVisibility'
+import { useCanvasStore } from '@/features/canvas/canvas.store'
+import StandardItemSearchModal from './StandardItemSearchModal.vue'
 
 const log = createLogger({ scope: 'PropertyEditorTable' })
 const terminologyStore = useTerminologyStore()
@@ -69,6 +73,17 @@ function recommendedIdStyle(name, row) {
   return null
 }
 
+const STD_KEYS = [
+  'standardMatch', 'standardId', 'standardName', 'standardValueType', 'standardDataLength',
+  'standardDecimalLength', 'standardCodeItem', 'standardCandidatesJson', 'standardScore', 'standardNote',
+  'originalDisplayName'
+]
+function pickStd(p) {
+  const out = {}
+  for (const k of STD_KEYS) if (p?.[k] !== undefined && p?.[k] !== null) out[k] = p[k]
+  return out
+}
+
 function snapshotPropsFromNode(n) {
   const data = n?.data || {}
   const props = Array.isArray(data?.properties) ? data.properties : []
@@ -94,7 +109,9 @@ function snapshotPropsFromNode(n) {
       isReadOnly: false,
       fieldType: 'property',
     parentType: String(p?.parentType ?? data?.type ?? ''),
-    parentId: String(p?.parentId ?? n?.id ?? '')
+    parentId: String(p?.parentId ?? n?.id ?? ''),
+    // 표준 칸은 편집 비교(buildDraftChanges)에 들지 않는다 — 팝업 확정이 서버에 바로 쓴다
+    std: pickStd(p)
     })
   })
   
@@ -167,6 +184,65 @@ const descPopover = reactive({
   position: { top: 0, left: 0 }
 })
 const descTextareaRef = ref(null)
+
+// ============================================
+// 표준항목 배지 · 검색 팝업 (2026-11-30)
+// ============================================
+const canvasStore = useCanvasStore()
+const stdModal = reactive({ open: false, row: null })
+
+function isSavedProperty(row) {
+  const id = String(row?.id || '')
+  return row?.fieldType === 'property' && !row?.isReadOnly && id && !id.startsWith('prop-temp-') && !id.startsWith('prop-noid-')
+}
+function showStdBadge(row) {
+  return STANDARD_ITEMS_VISIBLE.value && isSavedProperty(row) && !isAnyPreviewActive.value
+}
+function stdCandidateCount(row) {
+  try { return (JSON.parse(row?.std?.standardCandidatesJson || '[]') || []).length } catch { return 0 }
+}
+function stdBadgeLabel(row) {
+  const s = row?.std || {}
+  switch (s.standardMatch) {
+    case 'matched': return `표준 ${s.standardId || ''}`
+    case 'confirmed': return `✔ ${s.standardId || ''}`
+    case 'suggested': return `추천 ${s.standardId || ''}`
+    case 'candidates': return `후보 ${stdCandidateCount(row)}`
+    case 'not_found': return '표준 없음'
+    case 'unverified': return '표준 미확인'
+    default: return '표준 찾기'
+  }
+}
+function stdBadgeTitle(row) {
+  const s = row?.std || {}
+  const head = s.standardName ? `${s.standardName} (${s.standardId})` : ''
+  return [head, s.standardNote, '눌러서 표준을 검색 · 확정'].filter(Boolean).join(' · ')
+}
+function openStdModal(row) {
+  stdModal.row = row
+  stdModal.open = true
+}
+function onStdApplied(prop) {
+  if (!prop?.id) return
+  const next = pickStd(prop)
+  for (const list of [state.rows, state.initial]) {
+    const r = (list || []).find(x => x.id === prop.id)
+    if (!r) continue
+    r.std = next
+    if (prop.displayName != null) r.displayName = String(prop.displayName)
+  }
+  // 캔버스 노드의 속성 목록도 같이 — 노드 라벨 · 다른 패널이 새 표시 이름을 보게
+  const parentId = props.node?.id
+  const list = Array.isArray(props.node?.data?.properties) ? props.node.data.properties : null
+  if (parentId && list && canvasStore.isOnCanvas(parentId)) {
+    canvasStore.patchNodeData(parentId, {
+      properties: list.map(p => (p?.id === prop.id ? { ...p, ...next, displayName: prop.displayName ?? p.displayName } : p))
+    })
+  }
+  log.info('standard_item_applied', 'Standard item applied to property.', {
+    propertyId: prop.id, standardMatch: prop.standardMatch, standardId: prop.standardId
+  })
+}
 
 function openDescPopover(row, event) {
   if (props.disabled) return
@@ -752,6 +828,14 @@ onMounted(() => {
                 @keydown="handleRowKeydown($event, row, rowIndex)"
               />
               <span v-else class="prop-readonly">{{ terminologyStore.ubiquitousLanguageMode ? (row.displayName || row.name) : row.name }}</span>
+              <button
+                v-if="showStdBadge(row)"
+                class="prop-std-badge"
+                :class="`prop-std-badge--${row.std?.standardMatch || 'none'}`"
+                :disabled="disabled"
+                :title="stdBadgeTitle(row)"
+                @click="openStdModal(row)"
+              >{{ stdBadgeLabel(row) }}</button>
             </td>
 
             <!-- Type (Combobox) -->
@@ -886,6 +970,13 @@ onMounted(() => {
         </tbody>
       </table>
     </div>
+
+    <StandardItemSearchModal
+      :visible="stdModal.open"
+      :property="stdModal.row"
+      @close="stdModal.open = false"
+      @applied="onStdApplied"
+    />
 
     <!-- Description Popover -->
     <Teleport to="body">
@@ -1234,6 +1325,28 @@ onMounted(() => {
   gap: 4px;
   flex-wrap: wrap;
 }
+
+.prop-std-badge {
+  display: inline-block;
+  margin-top: 2px;
+  padding: 0 5px;
+  border-radius: 8px;
+  border: 1px solid var(--color-border);
+  background: transparent;
+  color: var(--color-text-light);
+  font-size: 0.62rem;
+  line-height: 1.5;
+  cursor: pointer;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.prop-std-badge--matched,
+.prop-std-badge--confirmed { border-color: #2f9e6b; color: #2f9e6b; }
+.prop-std-badge--suggested { border-color: #d39b1b; color: #d39b1b; }
+.prop-std-badge--candidates { border-color: #8a6fd1; color: #8a6fd1; }
+.prop-std-badge--unverified { border-style: dashed; }
 
 .prop-badge {
   display: inline-flex;
