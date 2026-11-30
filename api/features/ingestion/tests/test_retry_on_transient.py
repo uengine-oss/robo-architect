@@ -49,6 +49,34 @@ class Test무엇을_다시_하나:
     def test_보통_예외는_다시_안_한다(self):
         assert not is_retryable_graph_error(ValueError("nope"))
 
+    def test_Ontological_새_라벨_표가_아직_안_보이는_것은_다시_한다(self):
+        # 2026-11-30 robo-std 생성 두 판에서 Policy · ReadModel 하나씩 빠진 오류
+        e = _ClientError(
+            '{neo4j_code: Neo.ClientError.Database.DatabaseNotFound} '
+            '{message: relation "og_data.v_49" does not exist} {gql_status: 50N42}'
+        )
+        assert is_retryable_graph_error(e)
+        assert is_retryable_graph_error(_ClientError(
+            '{neo4j_code: Neo.ClientError.Statement.ArgumentError} {message: type "v_203" already exists}'))
+        assert not is_retryable_graph_error(_ClientError('type "order_status" already exists'))
+        # 그 표 이름 하나짜리만 — 다른 "does not exist" 는 다시 해도 같다
+        assert not is_retryable_graph_error(_ClientError('graph "prj_x" does not exist'))
+        assert not is_retryable_graph_error(_ClientError('relation "og_data.orders" does not exist'))
+        assert not is_retryable_graph_error(_ClientError('relation "public.v_1" does not exist'))
+
+    def test_Ontological_라벨_경쟁은_따로_센다(self):
+        retry_stats_reset()
+        calls = {"n": 0}
+
+        def flaky():
+            calls["n"] += 1
+            if calls["n"] == 1:
+                raise _ClientError('{message: relation "og_data.v_123" does not exist}')
+            return "ok"
+
+        assert retry_on_transient(flaky, base_delay=0.0) == "ok"
+        assert retry_stats_snapshot() == {"onto_label": 1}
+
 
 class Test다시_하기:
     def test_두_번째에_통과하면_그_값을_준다(self):

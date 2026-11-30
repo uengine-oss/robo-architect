@@ -7,6 +7,7 @@ while keeping a single stable access point (`get_neo4j_client`) for the ingestio
 
 from __future__ import annotations
 
+import re
 import threading
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -60,6 +61,14 @@ from .neo4j_ops.user_stories import UserStoryOps
 #   **이 한 줄로 좁혔다.** 늘릴 때는 "다시 하면 통과하는가" 를 재고 늘린다.
 _RETRYABLE_MARKERS = ("pg_type_typname_nsp_index",)
 
+# 같은 뿌리의 다른 얼굴(2026-11-30 · robo-std 생성 두 판에서 한 번씩 — Policy 하나 · ReadModel 하나가 빠졌다):
+#     Neo.ClientError.Database.DatabaseNotFound  {message: relation "og_data.v_49" does not exist}
+# 새 라벨의 표를 다른 트랜잭션이 막 만드는 중이라 아직 안 보이는 것이다 — 그 표 이름(`og_data.v_<번호>`)
+# 하나짜리 문장만 집는다. 다른 "does not exist"(graph · 사용자가 준 이름)는 다시 해도 같다.
+# 고친 뒤 동시 생성 두 판에서 한 번 더 나온 얼굴(같은 날) — 둘이 같은 표의 타입을 동시에 만든다:
+#     Neo.ClientError.Statement.ArgumentError  {message: type "v_203" already exists}
+_ONTO_LABEL_RACE = re.compile(r'relation "og_data\.v_\d+" does not exist|type "v_\d+" already exists')
+
 # ── 다시 한 횟수를 **센다** (2026-10-20 · done15 §301) ────────────────
 #
 # 재시도를 넣고 나서 바로 알았다 — **성공한 재시도는 아무것도 안 남긴다.**
@@ -79,6 +88,8 @@ def _retry_kind(exc: BaseException) -> str:
     text = str(exc).lower()
     if "pg_type_typname_nsp_index" in text:
         return "pg_type"
+    if _ONTO_LABEL_RACE.search(str(exc)):
+        return "onto_label"
     if "deadlock" in text:
         return "deadlock"
     return "other_transient"
@@ -105,7 +116,8 @@ def is_retryable_graph_error(exc: BaseException) -> bool:
     """다시 해 볼 만한 일시적 오류인가."""
     if "TransientError" in type(exc).__name__:
         return True
-    return any(m in str(exc) for m in _RETRYABLE_MARKERS)
+    text = str(exc)
+    return any(m in text for m in _RETRYABLE_MARKERS) or bool(_ONTO_LABEL_RACE.search(text))
 
 
 def retry_on_transient(fn, *, attempts: int = 4, base_delay: float = 0.25):
