@@ -12,6 +12,7 @@
   주문일    → 주문일시(폐기) · 주문일자 — 사용 중인 앞 일치를 추천
   고객번호  → 고객관리번호 · 고객번호구분 — 앞 일치(고객번호구분)가 가운데 포함보다 위
   색상      → 온도 — 닮지 않아 추천하지 않음
+  고객 ID · 총 주문 금액 → 0건 (넓혀 묻기: 고객번호/고객 · 주문금액/금액 에서 나온다)
 """
 
 from __future__ import annotations
@@ -54,6 +55,14 @@ DATA: dict[str, list[dict[str, Any]]] = {
     "주문일": [_entry("주문일시", "ORD_DTTM", status="폐기"), _entry("주문일자", "ORD_DT", dataLength=8)],
     "고객번호": [_entry("고객관리번호", "CUST_MGT_NO"), _entry("고객번호구분", "CUST_NO_TP")],
     "색상": [_entry("온도", "TEMP")],
+    # 2026-11-30 넓혀 묻기 — 원래 말로는 0건, 꼬리를 바꾸거나 뒤 낱말로 물으면 나온다
+    "고객ID": [],
+    "고객 ID": [],
+    "고객": [_entry("고객번호", "CUST_NO"), _entry("고객명", "CUST_NM")],
+    "총주문금액": [],
+    "총 주문 금액": [],
+    "주문금액": [_entry("주문금액", "ORD_AMT", stdItemValueType="NUMBER", dataLength=18, decimalLength=2)],
+    "금액": [_entry("주문금액", "ORD_AMT", stdItemValueType="NUMBER", dataLength=18, decimalLength=2), _entry("할인금액", "DC_AMT")],
 }
 
 

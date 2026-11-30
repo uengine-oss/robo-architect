@@ -92,6 +92,40 @@ def test_unrelated_is_not_suggested(fake_url):
     assert "추천하지 않음" in r["standardNote"]
 
 
+def test_id_tail_widens_and_suggests_number(fake_url):
+    # 2026-11-30: `고객 ID` 는 사전에 없다 → `고객번호` · `고객` 으로 넓혀 묻고, ID 를 번호로 읽어 추천한다.
+    p = McpDataDictionaryProvider(fake_url, timeout_s=5)
+    [r] = _run(annotate_property_rows([_row("고객 ID", "customerId")], p))
+    assert r["standardMatch"] == "suggested"
+    assert r["standardId"] == "CUST_NO"
+    assert r["standardScore"] == 0.9            # 정확 일치(1.0)보다 아래 — '표준' 이 아니라 '추천'
+    assert "넓혀 찾음" in r["standardNote"] and "‘고객’" in r["standardNote"]
+    assert r["name"] == "customerId" and r["displayName"] == "고객 ID"
+
+
+def test_longer_name_widens_to_head_words(fake_url):
+    p = McpDataDictionaryProvider(fake_url, timeout_s=5)
+    [r] = _run(annotate_property_rows([_row("총 주문 금액", "totalAmount")], p))
+    assert r["standardMatch"] == "suggested" and r["standardId"] == "ORD_AMT"
+    assert "‘주문금액’" in r["standardNote"]
+
+
+def test_not_found_stays_when_widening_finds_nothing(fake_url):
+    p = McpDataDictionaryProvider(fake_url, timeout_s=5)
+    [r] = _run(annotate_property_rows([_row("없는 항목 ID")], p))
+    assert r["standardMatch"] == "not_found"
+
+
+def test_widen_forms_rules():
+    from api.features.standard_items.matching import id_alias, widen_forms
+
+    assert id_alias("고객 ID") == "고객번호" and id_alias("주문Id") == "주문번호" and id_alias("ID") is None
+    assert widen_forms("고객 ID") == ["고객번호", "고객"]
+    assert widen_forms("총 주문 금액") == ["주문금액", "금액", "총주문"]
+    assert widen_forms("주문번호") == []        # 한 낱말 · 꼬리 없음 — 더 묻지 않는다
+    assert len(widen_forms("가 나 다 라 마 바 ID")) <= 4
+
+
 def test_name_similarity_scale():
     from api.features.standard_items.matching import SUGGEST_MIN_SCORE, name_similarity
 

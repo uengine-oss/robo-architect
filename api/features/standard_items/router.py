@@ -26,7 +26,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from api.features.accounts.guard import current_uid
-from api.features.standard_items.annotate import _search_forms, get_standard_provider
+from api.features.standard_items.annotate import get_standard_provider, lookup_keywords
 from api.features.standard_items.contracts import StandardItem, now_iso
 from api.features.standard_items.matching import CONFIRMED, item_json, rank
 from api.platform.neo4j import get_session
@@ -49,25 +49,9 @@ def _provider_or_404():
 
 
 async def _lookup(provider, q: str):
-    forms = _search_forms(q)
-    search_many = getattr(provider, "search_many", None)
-    raw = await search_many(forms) if search_many else {f: await provider.search(f) for f in forms}
-    items: list[StandardItem] = []
-    seen: set[tuple] = set()
-    error = None
-    for f in forms:
-        lk = raw.get(f)
-        if lk is None:
-            continue
-        if lk.error:
-            error = error or lk.error
-            continue
-        for it in lk.items:
-            key = (it.standard_korean_name, it.standard_english_id)
-            if key not in seen:
-                seen.add(key)
-                items.append(it)
-    return tuple(items), (None if items else error)
+    """(항목들, 오류, 넓혀 물은 말들) — 자동 붙이기와 같은 길(lookup_keywords)로 묻는다."""
+    lk, widened = (await lookup_keywords(provider, [q]))[q]
+    return lk.items, (None if lk.items else lk.error), widened
 
 
 @router.get("/api/standard-items/search")
@@ -77,11 +61,12 @@ async def search_standard_items(q: str, request: Request) -> dict[str, Any]:
     q = (q or "").strip()
     if not q:
         raise HTTPException(status_code=400, detail="검색어가 필요합니다.")
-    items, error = await _lookup(provider, q)
+    items, error, widened = await _lookup(provider, q)
     return {
         "query": q,
         "source": provider.source,
         "error": error,
+        "widened": widened,
         "items": [item_json(it, sc) for it, sc in rank(q, items)],
     }
 
@@ -118,10 +103,10 @@ async def apply_standard_item(body: ApplyBody, request: Request) -> dict[str, An
     uid = current_uid(request)
     provider = _provider_or_404()
     # 이름과 ID 둘 다로 다시 묻는다 — 도구가 "표준항목명 또는 표준항목ID" 로 찾는다.
-    items, error = await _lookup(provider, body.standardName)
+    items, error, _ = await _lookup(provider, body.standardName)
     chosen = next((it for it in items if (it.standard_english_id or "") == body.standardId.strip()), None)
     if chosen is None and body.standardId.strip():
-        items2, error2 = await _lookup(provider, body.standardId.strip())
+        items2, error2, _ = await _lookup(provider, body.standardId.strip())
         chosen = next((it for it in items2 if (it.standard_english_id or "") == body.standardId.strip()), None)
         error = error or error2
     if chosen is None:

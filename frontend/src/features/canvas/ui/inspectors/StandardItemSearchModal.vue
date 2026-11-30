@@ -22,6 +22,8 @@ const source = ref('')
 const picked = ref(null)
 const applyDisplayName = ref(true)
 const saving = ref(false)
+const widened = ref([]) // 원래 말로 0건이라 서버가 넓혀 물은 말들
+const lastQuery = ref('')
 
 const std = computed(() => props.property?.std || {})
 const candidates = computed(() => {
@@ -44,6 +46,8 @@ async function search() {
     if (!r.ok) throw new Error(body.detail || `검색 실패(${r.status})`)
     items.value = body.items || []
     source.value = body.source || ''
+    widened.value = body.widened || []
+    lastQuery.value = q
     if (body.error) error.value = `표준 미확인: ${body.error}`
     else if (!items.value.length) error.value = '찾은 표준이 없습니다.'
   } catch (e) {
@@ -62,6 +66,7 @@ watch(
     items.value = candidates.value
     picked.value = null
     error.value = ''
+    widened.value = []
     applyDisplayName.value = true
     if (!items.value.length && query.value) search()
   },
@@ -150,6 +155,9 @@ function fmtLen(it) {
             <button class="btn" type="submit" :disabled="loading">{{ loading ? '찾는 중…' : '검색' }}</button>
           </form>
 
+          <div v-if="widened.length && items.length" class="std-modal__widened">
+            ‘{{ lastQuery }}’ 로는 없어 {{ widened.map((w) => `‘${w}’`).join(' · ') }} 로 넓혀 찾았습니다.
+          </div>
           <div v-if="error" class="std-modal__error">{{ error }}</div>
 
           <table v-if="items.length" class="std-modal__table">
@@ -185,7 +193,7 @@ function fmtLen(it) {
             <input v-model="applyDisplayName" type="checkbox" /> 표시 이름도 표준 이름으로
           </label>
           <span class="std-modal__hint">이 속성만 바꿉니다 · 영문 이름(name)은 그대로</span>
-          <button v-if="std.standardMatch === 'confirmed'" class="btn" :disabled="saving" @click="revert">확정 되돌리기</button>
+          <button v-if="std.standardMatch === 'confirmed'" class="btn danger" :disabled="saving" @click="revert">확정 되돌리기</button>
           <button class="btn" @click="emit('close')">취소</button>
           <button class="btn primary" :disabled="!picked || saving" @click="apply">
             {{ saving ? '적용 중…' : '이 표준으로 확정' }}
@@ -219,4 +227,13 @@ function fmtLen(it) {
 .std-modal__footer { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--color-border); }
 .std-modal__check { display: flex; align-items: center; gap: 4px; font-size: 0.72rem; }
 .std-modal__hint { flex: 1; color: var(--color-text-light); font-size: 0.68rem; }
+.std-modal__widened { color: var(--color-text-light); }
+.btn { border: 1px solid var(--color-border); background: var(--color-bg); color: var(--color-text); padding: 5px 12px; border-radius: var(--radius-sm, 6px); font-size: 0.72rem; line-height: 1.2; cursor: pointer; white-space: nowrap; transition: background 0.15s, border-color 0.15s; }
+.btn:hover:not(:disabled) { background: var(--color-bg-tertiary); border-color: var(--color-text-light); }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.btn.primary { background: var(--color-accent, #3b82f6); border-color: var(--color-accent, #3b82f6); color: #fff; font-weight: 600; }
+.btn.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--color-accent, #3b82f6) 85%, #fff); border-color: transparent; }
+.btn.danger { border-color: rgba(255, 107, 107, 0.35); background: rgba(255, 107, 107, 0.12); color: #ff6b6b; }
+.btn.danger:hover:not(:disabled) { background: rgba(255, 107, 107, 0.22); border-color: rgba(255, 107, 107, 0.5); }
+.std-modal__close:hover { color: var(--color-text-bright); }
 </style>

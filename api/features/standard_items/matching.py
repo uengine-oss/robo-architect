@@ -112,9 +112,57 @@ def name_similarity(a: str | None, b: str | None) -> float:
     return round(0.6 * dice, 4)
 
 
+# 식별자 꼬리 — LLM 은 `고객 ID` 로 짓고 표준은 보통 `고객번호` 다(2026-11-30 가상 MCP 시험).
+_ID_TAIL = re.compile(r"(ID|아이디|식별자)$", re.IGNORECASE)
+# `고객 ID` 를 `고객번호` 로 읽어 맞힌 것은 정확 일치보다 조금 아래 — 추천은 되고 '표준(정확)' 은 아니다.
+ID_ALIAS_FACTOR = 0.9
+# 넓혀 묻는 말은 이만큼까지(공급원 부하)
+MAX_WIDEN_FORMS = 4
+
+
+def id_alias(name: str | None) -> str | None:
+    """`고객 ID` → `고객번호`. 꼬리가 없거나 꼬리뿐이면 None."""
+    c = normalize_name(name)
+    m = _ID_TAIL.search(c)
+    if not m or m.start() == 0:
+        return None
+    return c[: m.start()] + "번호"
+
+
+def widen_forms(keyword: str | None) -> list[str]:
+    """원래 말로 **0건일 때** 한 번 더 물을 말 — 앞이 우선.
+
+    공급원은 "물은 말이 표준항목명 안에 들어 있으면" 찾는다. LLM 이 지은 이름이 표준보다 길거나
+    (`총 주문 금액` ⊄ `주문금액`) 꼬리가 다르면(`고객 ID` ↔ `고객번호`) 0건이 된다.
+      1) 식별자 꼬리: `고객 ID` → `고객번호` · `고객`
+      2) 뒤 낱말(한국어 이름은 뒤가 핵심): `총 주문 금액` → `주문금액` · `금액`
+      3) 앞 낱말: `배송 상태 변경일` → `배송상태`
+    """
+    raw = str(keyword or "").strip()
+    compact = normalize_name(raw)
+    out: list[str] = []
+    alias = id_alias(raw)
+    if alias:
+        out += [alias, alias[: -len("번호")]]
+    toks = raw.split()
+    if len(toks) > 1:
+        out += ["".join(toks[i:]) for i in range(1, len(toks))]
+        out.append("".join(toks[:-1]))
+    seen = {compact, raw}
+    res: list[str] = []
+    for f in out:
+        if len(f) >= 2 and f not in seen and not _ID_TAIL.fullmatch(f):
+            seen.add(f)
+            res.append(f)
+    return res[:MAX_WIDEN_FORMS]
+
+
 def score_item(display_name: str, item: StandardItem) -> float:
     """조회된 표준 하나의 점수. 사용 중이 아니면 깎는다(그리고 자동으로 고르지 않는다)."""
     s = name_similarity(display_name, item.standard_korean_name)
+    alias = id_alias(display_name)
+    if alias:
+        s = max(s, round(name_similarity(alias, item.standard_korean_name) * ID_ALIAS_FACTOR, 4))
     return round(s if is_active_status(item.status) else s * INACTIVE_FACTOR, 4)
 
 

@@ -95,6 +95,14 @@ def test_search_ranks_by_query(client):
     assert [i["id"] for i in r["items"]] == ["ORD_DT", "ORD_DTTM"]
     assert r["items"][0]["active"] and not r["items"][1]["active"]
     assert r["error"] is None and r["source"].startswith("posco-mcp:")
+    assert r["widened"] == []
+
+
+def test_search_widens_when_nothing_found(client):
+    # 화면 팝업에서 `고객 ID` 로 찾으면 0건이었다(2026-11-30 사용자) — 넓혀 묻고 그 말을 알려 준다.
+    r = client.get("/api/standard-items/search", params={"q": "고객 ID"}).json()
+    assert r["widened"] == ["고객번호", "고객"]          # 둘 다에서 나왔다(가짜는 정확한 이름도 찾는다)
+    assert [i["id"] for i in r["items"]][0] == "CUST_NO"  # ID → 번호 로 읽어 맨 위
 
 
 def test_apply_confirms_and_renames_then_revert(client):
