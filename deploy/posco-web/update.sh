@@ -34,7 +34,9 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 REPO=uengine-oss/robo-architect
-API=robo-posco-web-architect-api-1
+# 컨테이너 이름 앞 — compose 파일의 `name:` 과 같다. COMPOSE_PROJECT_NAME 으로 바꾸면 따라간다(이 PC 시험용).
+PROJ=${COMPOSE_PROJECT_NAME:-robo-posco-web}
+API=$PROJ-architect-api-1
 
 [[ ${EUID:-$(id -u)} -ne 0 ]] || { echo "sudo 없이 돌린다 — bash update.sh …  (curl 이 프록시를 써야 한다)" >&2; exit 1; }
 # 분할이면 첫 인자로 어느 서버인지 — check.sh 와 같은 이름(split.db · split.ap)
@@ -44,7 +46,7 @@ case ${1:-} in
   split.ap) ROLE=ap; shift ;;
 esac
 case $ROLE in
-  db) DC=(sudo docker compose -f docker-compose.split.db.yml); HEALTH_OF=robo-posco-web-authority-1 ;;
+  db) DC=(sudo docker compose -f docker-compose.split.db.yml); HEALTH_OF=$PROJ-authority-1 ;;
   ap) DC=(sudo docker compose -f docker-compose.split.ap.yml); HEALTH_OF=$API ;;
   *)  DC=(sudo docker compose); HEALTH_OF=$API ;;
 esac
@@ -137,6 +139,19 @@ done
 (( miss == 0 )) || { echo "X 가 $miss 장 — 그 장을 tar 에 넣어 다시 받는다" >&2; exit 1; }
 
 echo "[5] 바꿔 띄우기 ($ROLE)"
+# 데이터 장(graph-db · graph-bolt)부터 — 아래 init · 첫 장은 --no-deps 라, **처음 설치하는 서버**에서는
+# 이 둘이 끝내 안 만들어진다(2026-11-27 포스코망 DB: authority 가 "failed to resolve host graph-db" 로
+# 기다리다 시간 초과). 이미 떠 있고 설정이 같으면 compose 가 그대로 둔다. AP 에는 없다.
+if [[ $ROLE != ap ]]; then
+  "${DC[@]}" up -d --pull never graph-db graph-bolt
+  printf '  graph-db 기다림'
+  for _ in $(seq 1 60); do
+    s=$(health "$PROJ-graph-db-1"); [[ $s == healthy ]] && break
+    printf ' .'; sleep 5
+  done
+  echo " → $s"
+  [[ $s == healthy ]] || { echo "graph-db 가 healthy 가 아니다 — ${DC[*]} logs --tail 30 graph-db" >&2; exit 1; }
+fi
 # 권한 표(authority-init) — 권한 서버가 있는 쪽(통합 · DB)에서만. 다시 돌려도 안전하다
 [[ $ROLE == ap ]] || "${DC[@]}" up -d --force-recreate --no-deps authority-init
 # 먼저 띄워 기다릴 장 — 통합 · AP 는 architect-api, DB 는 authority
