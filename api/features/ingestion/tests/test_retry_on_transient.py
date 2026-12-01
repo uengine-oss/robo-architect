@@ -39,6 +39,14 @@ class Test무엇을_다시_하나:
         )
         assert is_retryable_graph_error(e)
 
+    def test_pg_class_중복키도_다시_한다(self):
+        # 2026-12-01 AGE 분리 예행 — 동시 생성 두 판에서 ReadModel 하나가 이것으로 빠졌다
+        e = _ClientError(
+            '{neo4j_code: Neo.ClientError.Schema.ConstraintValidationFailed} '
+            '{message: duplicate key value violates unique constraint "pg_class_relname_nsp_index"}'
+        )
+        assert is_retryable_graph_error(e)
+
     def test_그_밖의_ClientError_는_다시_안_한다(self):
         """질의가 틀린 것은 다시 해도 같은 실패다."""
         assert not is_retryable_graph_error(

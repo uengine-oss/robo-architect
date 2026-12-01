@@ -59,7 +59,9 @@ from .neo4j_ops.user_stories import UserStoryOps
 # ⚠ **아무 ClientError 나 다시 하지 않는다.** ClientError 는 보통 "질의가 틀렸다"
 #   는 뜻이고, 그걸 다시 하면 같은 실패를 반복하며 시간만 쓴다. 그래서 표식을
 #   **이 한 줄로 좁혔다.** 늘릴 때는 "다시 하면 통과하는가" 를 재고 늘린다.
-_RETRYABLE_MARKERS = ("pg_type_typname_nsp_index",)
+# pg_class 쪽 — 같은 경쟁에서 표(relation) 이름이 먼저 부딪치면 이렇게 온다(2026-12-01 AGE 분리 예행, 동시 생성 두 판에서
+# ReadModel 하나가 빠짐): duplicate key value violates unique constraint "pg_class_relname_nsp_index"
+_RETRYABLE_MARKERS = ("pg_type_typname_nsp_index", "pg_class_relname_nsp_index")
 
 # 같은 뿌리의 다른 얼굴(2026-11-30 · robo-std 생성 두 판에서 한 번씩 — Policy 하나 · ReadModel 하나가 빠졌다):
 #     Neo.ClientError.Database.DatabaseNotFound  {message: relation "og_data.v_49" does not exist}
@@ -88,6 +90,8 @@ def _retry_kind(exc: BaseException) -> str:
     text = str(exc).lower()
     if "pg_type_typname_nsp_index" in text:
         return "pg_type"
+    if "pg_class_relname_nsp_index" in text:
+        return "pg_class"
     if _ONTO_LABEL_RACE.search(str(exc)):
         return "onto_label"
     if "deadlock" in text:
