@@ -59,7 +59,9 @@ from .neo4j_ops.user_stories import UserStoryOps
 # ⚠ **아무 ClientError 나 다시 하지 않는다.** ClientError 는 보통 "질의가 틀렸다"
 #   는 뜻이고, 그걸 다시 하면 같은 실패를 반복하며 시간만 쓴다. 그래서 표식을
 #   **이 한 줄로 좁혔다.** 늘릴 때는 "다시 하면 통과하는가" 를 재고 늘린다.
-_RETRYABLE_MARKERS = ("pg_type_typname_nsp_index",)
+# pg_class 쪽 — 같은 경쟁에서 표(relation) 이름이 먼저 부딪치면 이렇게 온다(2026-12-01 AGE 분리 예행, 동시 생성 두 판에서
+# ReadModel 하나가 빠짐): duplicate key value violates unique constraint "pg_class_relname_nsp_index"
+_RETRYABLE_MARKERS = ("pg_type_typname_nsp_index", "pg_class_relname_nsp_index")
 
 # AGE 판(2026-11-26): 같은 뿌리가 다른 말로 온다. AGE 는 CREATE · MERGE 가 처음 보는 라벨의
 # 표를 스스로 만드는데, 둘이 동시에 만들면 늦은 쪽이
@@ -96,6 +98,8 @@ def _retry_kind(exc: BaseException) -> str:
     text = str(exc).lower()
     if "pg_type_typname_nsp_index" in text:
         return "pg_type"
+    if "pg_class_relname_nsp_index" in text:
+        return "pg_class"
     if _AGE_LABEL_RACE.search(str(exc)):
         return "age_label"
     if _ONTO_LABEL_RACE.search(str(exc)):
