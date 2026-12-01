@@ -93,6 +93,8 @@ def find_embedded(enums: list[dict], vos: list[dict], kind: str, enum_name: str 
         return n and (d.get("name") == n or d.get("originalName") == n)
     if kind == "enum":
         return next((e for e in enums if hit(e, enum_name)), None), enums
+    if kind == "vo":   # VO 자체(이름) — 2026-12-01 사용자: VO 이름은 인스펙터에서, 하위 필드는 데이터 탭에서
+        return next((v for v in vos if hit(v, vo_name)), None), vos
     vo = next((v for v in vos if v.get("name") == vo_name), None)
     if vo is None:
         return None, []

@@ -71,6 +71,7 @@ def test_find_embedded_by_original_name():
     assert find_embedded(enums, [], "enum", "OrderDateKind", None, None)[0] is enums[0]
     vos = [{"name": "V", "fields": [{"name": "a"}]}]
     assert find_embedded([], vos, "voField", None, "V", "a")[0] is vos[0]["fields"][0]
+    assert find_embedded([], [{"name": "ORD_REF", "originalName": "V"}], "vo", None, "V", None)[0]["name"] == "ORD_REF"
 
 
 # ── API ──────────────────────────────────────────────────────────────────
@@ -94,7 +95,8 @@ class _Graph:
                                 "whenFieldValues": {"orderNo": "top-level 는 속성 이름 — VO 필드 바꿈에 안 바뀐다"},
                                 "thenFieldValues": {}}], ensure_ascii=False)
         self.props = {"P1": {"parentId": "A1", "type": "OrderDateKind"}, "P2": {"parentId": "C1", "type": "OrderDateKind"},
-                      "P3": {"parentId": "B9", "type": "OrderDateKind"}}
+                      "P3": {"parentId": "B9", "type": "OrderDateKind"},
+                      "P4": {"parentId": "A1", "type": "List<OrderRef>"}, "P5": {"parentId": "C1", "type": "OrderRef"}}
 
     def run(self, q, **kw):
         if q.startswith("MATCH (a:Aggregate {id: $id}) RETURN a.enumerations"):
@@ -103,8 +105,9 @@ class _Graph:
             return _Res([{"id": "C1"}])
         if "-[:EMITS]->(e:Event)" in q:
             return _Res([])
-        if "q.type = $old RETURN" in q:
-            return _Res([{"id": i} for i, p in self.props.items() if p["parentId"] in kw["ids"] and p["type"] == kw["old"]])
+        if "q.type IN $olds RETURN" in q:
+            return _Res([{"id": i, "t": p["type"]} for i, p in self.props.items()
+                         if p["parentId"] in kw["ids"] and p["type"] in kw["olds"]])
         if "-[:HAS_GWT]->(g:GWT) WHERE par.id IN $ids" in q:
             return _Res([{"id": "G1", "tc": self.gwt}] if "C1" in kw["ids"] else [])
         if "(g:GWT)-[:REFERENCES]->(par:" in q:
@@ -196,3 +199,22 @@ def test_vo_field_apply_and_unknown_is_404(client):
     assert client.post("/api/standard-items/embedded/apply", json={
         "aggregateId": "A1", "kind": "voField", "voName": "OrderRef", "fieldName": "nope", "standardId": "ORD_NO",
         "standardName": "주문번호"}).status_code == 404
+
+
+def test_vo_name_apply_retypes_list_and_plain_then_revert(client):
+    """VO 자체(이름)는 인스펙터에서 확정 — 그 VO 를 타입으로 쓰는 속성(X · List<X>)도 같이, GWT 키는 그대로."""
+    gwt_before = client.graph.gwt
+    r = client.post("/api/standard-items/embedded/apply", json={
+        "aggregateId": "A1", "kind": "vo", "voName": "OrderRef", "standardId": "ORD_NO", "standardName": "주문번호"})
+    assert r.status_code == 200, r.text
+    vo = json.loads(client.graph.agg["v"])[0]
+    assert vo["name"] == "ORD_NO" and vo["originalName"] == "OrderRef" and vo["standardMatch"] == "confirmed"
+    assert vo["fields"][0]["name"] == "orderNo"                       # 안의 필드는 그대로(데이터 탭 몫)
+    assert r.json()["retypedProperties"] == 2
+    assert client.graph.props["P4"]["type"] == "List<ORD_NO>" and client.graph.props["P5"]["type"] == "ORD_NO"
+    assert client.graph.gwt == gwt_before and r.json()["gwtUpdated"] == 0
+
+    r = client.post("/api/standard-items/embedded/revert", json={"aggregateId": "A1", "kind": "vo", "voName": "ORD_NO"})
+    assert r.status_code == 200, r.text
+    assert json.loads(client.graph.agg["v"])[0]["name"] == "OrderRef"
+    assert client.graph.props["P4"]["type"] == "List<OrderRef>" and client.graph.props["P5"]["type"] == "OrderRef"

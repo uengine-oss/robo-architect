@@ -261,7 +261,7 @@ function fmtLen(it) {
             </tbody>
           </table>
           <div v-if="embedded && picked" class="std-modal__muted">
-            {{ embedded.kind === 'enum' ? 'enum 이름이 바뀌면 이 enum 을 타입으로 쓰는 속성(이 Aggregate · 그 Command · 그 Event)의 타입도 같이 바뀝니다.' : 'VO 의 이 필드만 바뀝니다.' }}
+            {{ embedded.kind === 'enum' ? 'enum 이름이 바뀌면 이 enum 을 타입으로 쓰는 속성(이 Aggregate · 그 Command · 그 Event)의 타입도 같이 바뀝니다.' : embedded.kind === 'vo' ? 'VO 이름이 바뀌면 이 VO 를 타입으로 쓰는 속성(이 Aggregate · 그 Command · 그 Event, 목록 포함)의 타입도 같이 바뀝니다. 안의 필드는 데이터 탭에서.' : 'VO 의 이 필드만 바뀝니다.' }}
           </div>
           <div v-if="picked && !embedded" class="std-modal__targets">
             <div class="std-modal__targets-head">
