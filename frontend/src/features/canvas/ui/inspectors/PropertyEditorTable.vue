@@ -414,10 +414,13 @@ const rowIssues = computed(() => {
       issues[id].errors.push(`중복 name: "${name}"`)
     }
 
-    if (name && !isCamelCase(name)) {
+    // 표준항목으로 확정돼 name 이 표준 ID(ORD_NO 등)인 칸은 이름 관례 경고를 내지 않는다(2026-12-01 —
+    // 사용자 결정 "표준 ID 그대로". 경고 글이 칸을 밀어 표시 이름 · 배지가 좁아졌다).
+    const isStdName = r?.std?.standardMatch === 'confirmed' && r?.std?.standardId && name === String(r.std.standardId)
+    if (name && !isStdName && !isCamelCase(name)) {
       issues[id].warnings.push('camelCase를 권장합니다.')
     }
-    const idHint = recommendedIdStyle(name, r)
+    const idHint = isStdName ? null : recommendedIdStyle(name, r)
     if (idHint) issues[id].warnings.push(idHint)
 
     if (r.isKey && !r.isRequired) {
