@@ -18,7 +18,9 @@ const props = defineProps({
   // 표준 배지용 — 저장된 Aggregate 와 VO 이름, 저장된 필드(이 이름들만 서버에서 찾을 수 있다)
   aggregateId: { type: String, default: '' },
   voName: { type: String, default: '' },
-  savedFields: { type: Array, default: () => [] }
+  savedFields: { type: Array, default: () => [] },
+  // 참조 VO 면 원본 Aggregate 이름 — 필드 표준은 원본 키를 따른다(여기서 고르지 않음)
+  referencedAggregate: { type: String, default: '' }
 })
 
 const emit = defineEmits(['update:fields', 'std-applied'])
@@ -69,6 +71,7 @@ const stdModal = reactive({ open: false, row: null })
 const savedNames = computed(() => new Set((props.savedFields || []).map(f => String(f?.name || '')).filter(Boolean)))
 function showStdBadge(field) {
   if (!STANDARD_ITEMS_VISIBLE.value || isAnyPreviewActive.value) return false
+  if (props.referencedAggregate) return false
   const id = String(props.aggregateId || '')
   if (!id || id.startsWith('temp') || !props.voName) return false
   return savedNames.value.has(String(field?.name || ''))   // 아직 저장 안 한 필드는 서버에 확정할 자리가 없다
@@ -217,6 +220,10 @@ onUnmounted(() => {
       <button class="prop-editor__add" :disabled="disabled" @click="addRow">+ Add</button>
     </div>
 
+    <div v-if="referencedAggregate && STANDARD_ITEMS_VISIBLE" class="prop-editor__note">
+      참조 VO — 필드 표준은 <b>{{ referencedAggregate }}</b> 의 키 속성을 따릅니다. 원본 키의 표준을 바꾸면 같이 바뀝니다.
+    </div>
+
     <div v-if="hasBlockingErrors" class="prop-editor__alert error">
       Field 입력 오류가 있습니다. (중복 name / name·type 필수)
     </div>
@@ -245,6 +252,12 @@ onUnmounted(() => {
                 placeholder="ex) orderId"
                 @keydown="handleRowKeydown($event, rowIndex, 'name')"
               />
+              <span
+                v-if="referencedAggregate && STANDARD_ITEMS_VISIBLE && field.standardMatch"
+                class="prop-std-badge prop-std-badge--ref"
+                :class="`prop-std-badge--${field.standardMatch}`"
+                :title="`참조 VO — ${referencedAggregate} 의 키 속성 표준을 따라 바뀝니다(여기서 고르지 않음)`"
+              >{{ stdBadgeLabel(stdRow(field)) }}</span>
               <button
                 v-if="showStdBadge(field)"
                 class="prop-std-badge"
@@ -356,6 +369,13 @@ onUnmounted(() => {
 .prop-std-badge--suggested { border-color: #d39b1b; color: #d39b1b; }
 .prop-std-badge--candidates { border-color: #8a6fd1; color: #8a6fd1; }
 .prop-std-badge--unverified { border-style: dashed; }
+.prop-std-badge--ref { cursor: default; }
+.prop-editor__note {
+  padding: 6px 10px;
+  font-size: 0.65rem;
+  color: var(--color-text-light);
+  border-bottom: 1px solid var(--color-border);
+}
 
 .prop-editor {
   margin-top: 12px;

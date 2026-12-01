@@ -21,7 +21,7 @@ export function stdBadgeLabel(row) {
   const s = row?.std || {}
   switch (s.standardMatch) {
     case 'matched': return `표준 ${s.standardId || ''}`
-    case 'confirmed': return `✔ ${s.standardId || ''}${s.standardConfirmedBy === 'auto' ? ' 자동' : ''}`
+    case 'confirmed': return `✔ ${s.standardId || ''}${s.standardConfirmedBy === 'auto' ? ' 자동' : s.standardConfirmedBy === 'reference' ? ' 참조' : ''}`
     case 'suggested': return `추천 ${s.standardId || ''}`
     case 'candidates': return `후보 ${stdCandidateCount(row)}`
     case 'not_found': return '표준 없음'

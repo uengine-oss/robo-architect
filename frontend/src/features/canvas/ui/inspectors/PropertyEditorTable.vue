@@ -195,6 +195,8 @@ function isSavedProperty(row) {
 function showStdBadge(row) {
   if (!STANDARD_ITEMS_VISIBLE.value || isAnyPreviewActive.value) return false
   // enum · VO 필드는 저장된 Aggregate 안에 있을 때만(아직 저장 전인 요소는 확정할 자리가 없다)
+  // 참조 VO(→ 다른 Aggregate)는 원본 키를 따른다 — 여기서 표준을 고르지 않는다(12-01 사용자)
+  if (row?.embedded?.kind === 'vo' && row?.referencedAggregateName) return false
   if (row?.embedded) return props.node?.data?.type === 'Aggregate' && !!props.node?.id && !String(props.node.id).startsWith('temp')
   return isSavedProperty(row)
 }

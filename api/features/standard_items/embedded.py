@@ -60,6 +60,8 @@ async def annotate_embedded(enums: list[Any] | None, vos: list[Any] | None, owne
                          "displayName": e.get("displayName") or e["name"], "type": "Enum"})
             where.append(("enum", i, None))
     for vi, vo in enumerate(vo_list):
+        if str(vo.get("referencedAggregateName") or "").strip():
+            continue   # 참조 VO 필드는 부모 키를 따른다(references.sync_reference_vos) — 따로 고르지 않는다
         for fi, f in enumerate(vo["fields"]):
             if f.get("name"):
                 rows.append({"parentType": "ValueObject", "parentId": f"{owner}::{vo.get('name')}", "name": f["name"],
