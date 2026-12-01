@@ -81,6 +81,9 @@ class _Graph:
     def run(self, q, **kw):
         self.queries.append(q)
         P = self.props
+        # ── 참조 VO 따라 바꾸기(_sync_refs) — 이 가짜에는 키 속성이 없다 ──
+        if "p.parentType = 'Aggregate' AND p.isKey = true RETURN p.parentId AS pid" in q:
+            return _Res([])
         # ── name 바꾸기(rename_property) ──
         if q.startswith("MATCH (q:Property {parentType: $t, parentId: $pid, name: $n})"):
             return _Res([{"id": i} for i, p in P.items()

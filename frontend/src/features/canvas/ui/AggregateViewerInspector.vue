@@ -480,6 +480,7 @@ async function saveAggregateProperties() {
           :aggregate-id="aggregateId"
           :vo-name="aggregateData?.valueObjects?.[voIndex]?.name || ''"
           :saved-fields="editingVo.fields || []"
+          :referenced-aggregate="editingVo.referencedAggregateName || ''"
           @std-applied="onVoStdApplied"
         />
         

@@ -761,6 +761,19 @@ async def generate_properties_phase(ctx: IngestionWorkflowContext) -> AsyncGener
             )
             await asyncio.sleep(0.05)
 
+    # 참조 VO 필드(예: Shipment.OrderReference.orderId)를 부모 Aggregate 의 키(표준 확정된 ORD_NO 등)에 맞춘다
+    try:
+        from api.features.standard_items.references import sync_reference_vos
+
+        with ctx.client.session() as ref_session:
+            ref_fields = sync_reference_vos(ref_session)
+        if ref_fields:
+            SmartLogger.log("INFO", "Reference VO fields follow parent keys", category="ingestion.standard_items.references",
+                            params={"session_id": ctx.session.id, "fields": ref_fields})
+    except Exception as e:   # 표준 맞추기 실패로 생성을 멈추지 않는다
+        SmartLogger.log("WARNING", "Reference VO sync failed", category="ingestion.standard_items.references",
+                        params={"session_id": ctx.session.id, "error": str(e)})
+
     SmartLogger.log(
         "INFO",
         "Property generation phase completed",

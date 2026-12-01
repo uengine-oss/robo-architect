@@ -174,6 +174,17 @@ def _revert_one(tx, pid: str) -> bool:
     return True
 
 
+def _sync_refs(tx, property_ids: list[str]) -> int:
+    """바뀐 속성이 Aggregate 의 키면 그 Aggregate 를 가리키는 참조 VO 필드도 따라 바꾼다(references)."""
+    from api.features.standard_items.references import sync_reference_vos
+
+    rows = [dict(r) for r in tx.run(
+        "MATCH (p:Property) WHERE p.id IN $ids AND p.parentType = 'Aggregate' AND p.isKey = true "
+        "RETURN p.parentId AS pid", ids=list(property_ids))]
+    parents = sorted({r["pid"] for r in rows if r.get("pid")})
+    return sync_reference_vos(tx, parents) if parents else 0
+
+
 def _in_tx(session, work):
     """한 트랜잭션 — 중간에 실패하면 아무것도 남기지 않는다."""
     tx = session.begin_transaction()
@@ -254,6 +265,7 @@ async def apply_standard_item(body: ApplyBody, request: Request) -> dict[str, An
                     tx, t, chosen, uid=uid, source=provider.source, at=at, apply_display=body.applyDisplayName,
                     batch=batch, from_id=body.propertyId, note=f"전파 — ‘{src_name}’ 확정을 따라({uid})",
                 )
+            changes["referenceFields"] = _sync_refs(tx, [body.propertyId, *wanted])
             return changes
 
         changes = _in_tx(session, work)
@@ -282,7 +294,12 @@ async def revert_standard_item(body: RevertBody, request: Request) -> dict[str, 
                 r["id"] for r in session.run("MATCH (p:Property {standardBatchId: $b}) RETURN p.id AS id", b=batch)
                 if r["id"] != body.propertyId
             )
-        done = _in_tx(session, lambda tx: [pid for pid in ids if _revert_one(tx, pid)])
+        def work(tx):
+            got = [pid for pid in ids if _revert_one(tx, pid)]
+            _sync_refs(tx, got)
+            return got
+
+        done = _in_tx(session, work)
         out = _read_property(session, body.propertyId)
         others = [_public(_read_property(session, t)) for t in done if t != body.propertyId]
     SmartLogger.log("INFO", "Standard item reverted", category="standard_items.revert",
@@ -340,6 +357,13 @@ def _embedded_work(body: EmbeddedBody, uid: str, chosen: StandardItem | None, so
         target, group = find_embedded(enums, vos, body.kind, body.enumName, body.voName, body.fieldName)
         if target is None:
             raise HTTPException(status_code=404, detail="그 enum · VO · VO 필드를 찾지 못했습니다.")
+        if body.kind in ("vo", "voField"):
+            from api.features.standard_items.references import is_reference_vo
+            vo = target if body.kind == "vo" else next((v for v in vos if v.get("name") == body.voName), None)
+            if is_reference_vo(vo):
+                raise HTTPException(status_code=409, detail=(
+                    f"참조 VO({vo.get('name')} → {vo.get('referencedAggregateName')})는 원본 Aggregate 의 키를 따릅니다 — "
+                    "원본 키 속성의 표준을 바꾸면 같이 바뀝니다."))
         old_name = target.get("name")
         retyped = 0
         gwt = 0

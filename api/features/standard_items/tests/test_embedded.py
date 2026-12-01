@@ -218,3 +218,15 @@ def test_vo_name_apply_retypes_list_and_plain_then_revert(client):
     assert r.status_code == 200, r.text
     assert json.loads(client.graph.agg["v"])[0]["name"] == "OrderRef"
     assert client.graph.props["P4"]["type"] == "List<OrderRef>" and client.graph.props["P5"]["type"] == "OrderRef"
+
+
+def test_reference_vo_is_locked(client):
+    """참조 VO(이름 · 필드)는 직접 확정하지 못한다 — 원본 Aggregate 키를 따른다."""
+    vos = json.loads(client.graph.agg["v"])
+    vos.append({"name": "CartReference", "referencedAggregateName": "Cart", "fields": [{"name": "cartId", "type": "String"}]})
+    client.graph.agg["v"] = json.dumps(vos)
+    for body in ({"kind": "vo", "voName": "CartReference"},
+                 {"kind": "voField", "voName": "CartReference", "fieldName": "cartId"}):
+        r = client.post("/api/standard-items/embedded/apply",
+                        json={"aggregateId": "A1", "standardId": "ORD_NO", "standardName": "주문번호", **body})
+        assert r.status_code == 409 and "참조 VO" in r.json()["detail"]
