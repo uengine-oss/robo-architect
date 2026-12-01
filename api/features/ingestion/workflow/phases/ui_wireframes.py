@@ -16,6 +16,13 @@ from api.platform.keys import ui_key as build_ui_key
 from api.platform.observability.smart_logger import SmartLogger
 from api.platform.ui_wireframe_template import normalize_ui_template
 from api.platform import open_pencil_client
+from api.features.ingestion.event_storming.neo4j_client import retry_on_transient
+
+
+def _create_ui_retry(client, **kw):
+    """UI 저장도 그래프 라벨 경쟁(새 라벨 표를 여럿이 동시에 만듦)이면 다시 한다 — 2026-12-01 AGE 분리 예행에서
+    `relation "UI" already exists` 로 화면 하나가 빠졌다(Policy · ReadModel 은 이미 다시 한다)."""
+    return retry_on_transient(lambda: client.create_ui(**kw))
 
 
 def _resolve_figma_screen_ref(
@@ -770,7 +777,7 @@ async def _create_command_ui(
 
         ui = await asyncio.wait_for(
             asyncio.to_thread(
-                ctx.client.create_ui,
+                _create_ui_retry, ctx.client,
                 key=ui_id,
                 name=ui_name,
                 bc_id=bc_id,
@@ -949,7 +956,7 @@ async def _create_readmodel_ui(
 
         ui = await asyncio.wait_for(
             asyncio.to_thread(
-                ctx.client.create_ui,
+                _create_ui_retry, ctx.client,
                 key=ui_id,
                 name=ui_name,
                 bc_id=bc_id,
