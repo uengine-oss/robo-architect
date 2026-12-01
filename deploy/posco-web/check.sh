@@ -48,7 +48,7 @@ while read -r img; do
     # 보면 어느 코드인지 알 수 없다 — 이미지가 이 서버에 있으면 **라벨**로 찍는다.
     # CI 가 org.opencontainers.image.revision 에 커밋 sha 를 박아 둔다.
     # 엔진 바이너리만 떼어 쓴다 — $COMPOSE 는 "docker compose"(또는 "podman compose") 다.
-    rev=$("${COMPOSE%% *}" image inspect "$img"             --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' 2>/dev/null)
+    rev=$("${COMPOSE%% *}" image inspect "$img"             --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' 2>/dev/null || true)
     if [[ -n $rev && $rev != "<no value>" ]]; then ok "$img  (커밋 ${rev:0:7})"
     else ok "$img"; fi
   fi
