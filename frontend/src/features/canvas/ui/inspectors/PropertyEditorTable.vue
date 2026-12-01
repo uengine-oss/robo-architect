@@ -8,6 +8,7 @@ import { isAnyPreviewActive } from '@/app/previewSession'
 import { STANDARD_ITEMS_VISIBLE } from '@/app/featureVisibility'
 import { useCanvasStore } from '@/features/canvas/canvas.store'
 import StandardItemSearchModal from './StandardItemSearchModal.vue'
+import { pickStd, stdBadgeLabel, stdBadgeTitle } from './standardBadge'
 
 const log = createLogger({ scope: 'PropertyEditorTable' })
 const terminologyStore = useTerminologyStore()
@@ -73,17 +74,6 @@ function recommendedIdStyle(name, row) {
   return null
 }
 
-const STD_KEYS = [
-  'standardMatch', 'standardId', 'standardName', 'standardValueType', 'standardDataLength',
-  'standardDecimalLength', 'standardCodeItem', 'standardCandidatesJson', 'standardScore', 'standardNote',
-  'originalDisplayName', 'standardConfirmedBy', 'standardBatchId', 'originalName'
-]
-function pickStd(p) {
-  const out = {}
-  for (const k of STD_KEYS) if (p?.[k] !== undefined && p?.[k] !== null) out[k] = p[k]
-  return out
-}
-
 function snapshotPropsFromNode(n) {
   const data = n?.data || {}
   const props = Array.isArray(data?.properties) ? data.properties : []
@@ -139,6 +129,7 @@ function snapshotPropsFromNode(n) {
   })
   
   // Add value objects (read-only) - after enumerations
+  // VO 안 필드(와 그 표준 배지)는 데이터 탭의 VO 편집에서 다룬다(2026-12-01 사용자) — 여기는 VO 이름 줄만
   vos.forEach((vo, idx) => {
     if (vo && vo.name) {
       result.push({
@@ -155,26 +146,6 @@ function snapshotPropsFromNode(n) {
         referencedAggregateName: vo.referencedAggregateName || null,
         parentType: String(data?.type ?? ''),
         parentId: String(n?.id ?? '')
-      })
-      // VO 안의 필드 — 표준은 필드마다(2026-12-01). 읽기 전용 줄로 보이고 배지로 확정한다
-      ;(Array.isArray(vo.fields) ? vo.fields : []).forEach((f, fi) => {
-        if (!f || !f.name) return
-        result.push({
-          id: `vof-${idx}-${fi}`,
-          name: `${vo.name}.${f.name}`,
-          displayName: String(f.displayName ?? ''),
-          type: String(f.type ?? ''),
-          description: `${vo.displayName || vo.name} 의 필드`,
-          isKey: false,
-          isForeignKey: false,
-          isRequired: false,
-          isReadOnly: true,
-          fieldType: 'voField',
-          parentType: String(data?.type ?? ''),
-          parentId: String(n?.id ?? ''),
-          std: pickStd(f),
-          embedded: { kind: 'voField', voName: String(vo.name), fieldName: String(f.name) }
-        })
       })
     }
   })
@@ -223,26 +194,6 @@ function showStdBadge(row) {
   // enum · VO 필드는 저장된 Aggregate 안에 있을 때만(아직 저장 전인 요소는 확정할 자리가 없다)
   if (row?.embedded) return props.node?.data?.type === 'Aggregate' && !!props.node?.id && !String(props.node.id).startsWith('temp')
   return isSavedProperty(row)
-}
-function stdCandidateCount(row) {
-  try { return (JSON.parse(row?.std?.standardCandidatesJson || '[]') || []).length } catch { return 0 }
-}
-function stdBadgeLabel(row) {
-  const s = row?.std || {}
-  switch (s.standardMatch) {
-    case 'matched': return `표준 ${s.standardId || ''}`
-    case 'confirmed': return `✔ ${s.standardId || ''}${s.standardConfirmedBy === 'auto' ? ' 자동' : ''}`
-    case 'suggested': return `추천 ${s.standardId || ''}`
-    case 'candidates': return `후보 ${stdCandidateCount(row)}`
-    case 'not_found': return '표준 없음'
-    case 'unverified': return '표준 미확인'
-    default: return '표준 찾기'
-  }
-}
-function stdBadgeTitle(row) {
-  const s = row?.std || {}
-  const head = s.standardName ? `${s.standardName} (${s.standardId})` : ''
-  return [head, s.standardNote, '눌러서 표준을 검색 · 확정'].filter(Boolean).join(' · ')
 }
 function openStdModal(row) {
   stdModal.row = row?.embedded ? { ...row, aggregateId: props.node?.id } : row
