@@ -209,7 +209,7 @@ jobs:
     if: github.ref == 'refs/heads/next/age-release'
     runs-on: ubuntu-24.04
     env:
-      OG_REF: 8422117   # 2026-11-26 이 PC 에서 구워 시험한 커밋(OG_BOLT_AGE_CREATE_GRAPHS 기본 꺼짐)
+      OG_REF: 8422117d8c5c23c983550f6bfb2205dcc57a62e0   # 2026-11-26 이 PC 에서 구워 시험한 커밋(OG_BOLT_AGE_CREATE_GRAPHS 기본 꺼짐)
     steps:
       - uses: actions/checkout@v4
         with:
