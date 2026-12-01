@@ -75,7 +75,7 @@ x-extra-hosts: &extra-hosts
 services:
   # ── 브라우저 진입점 — 빌드된 자산만 낸다 ─────────────────────────────
   web:
-    image: ghcr.io/uengine-oss/robo-posco-web:delivery
+    image: ghcr.io/uengine-oss/robo-posco-web:age
     restart: unless-stopped
     labels: *labels
     environment:
@@ -97,7 +97,7 @@ services:
 
   # ── Architect API — 설치본에서는 PC 의 번들 python.exe 였다 ─────────
   architect-api:
-    image: ghcr.io/uengine-oss/robo-posco-architect-api:delivery
+    image: ghcr.io/uengine-oss/robo-posco-architect-api:age
     restart: unless-stopped
     labels: *labels
     extra_hosts: *extra-hosts
@@ -232,7 +232,7 @@ services:
 
   # ── 권한 서버 — 로그인(SWP)·승인·프로젝트 공유 ─────────────────────────
   authority:
-    image: ghcr.io/uengine-oss/robo-posco-authority:delivery
+    image: ghcr.io/uengine-oss/robo-posco-authority:age
     restart: unless-stopped
     labels: *labels
     extra_hosts: *extra-hosts
@@ -270,7 +270,7 @@ services:
   #   역할 둘 → migrate → grant(관리자 사번) → policy
   # 소유자 자격(ROBO_GRAPH_PASSWORD)은 **이 컨테이너에만** 들어간다.
   authority-init:
-    image: ghcr.io/uengine-oss/robo-posco-authority:delivery
+    image: ghcr.io/uengine-oss/robo-posco-authority:age
     restart: "no"
     labels: *labels
     environment:
@@ -298,7 +298,7 @@ services:
   #   graph-bolt  Neo4j 드라이버의 Cypher 를 AGE cypher() 로. 로그인한 자격을 그대로 PostgreSQL role 로 쓴다
   #               (사용자별 read 격리가 DB 에서 선다). **Bolt 는 평문 인증** — 분할 판에서는 AP 쪽에 둔다.
   graph-db:
-    image: ghcr.io/uengine-oss/robo-posco-graph-age:delivery
+    image: ghcr.io/uengine-oss/robo-posco-graph-age:age
     restart: unless-stopped
     labels: *labels
     environment:
@@ -319,7 +319,7 @@ services:
       start_period: 30s
 
   graph-init:
-    image: ghcr.io/uengine-oss/robo-posco-graph-age:delivery
+    image: ghcr.io/uengine-oss/robo-posco-graph-age:age
     restart: "no"
     labels: *labels
     entrypoint: ["bash", "-c"]
@@ -363,7 +363,7 @@ services:
         condition: service_healthy
 
   graph-bolt:
-    image: ghcr.io/uengine-oss/robo-posco-graph-bolt-age:delivery
+    image: ghcr.io/uengine-oss/robo-posco-graph-bolt-age:age
     restart: unless-stopped
     labels: *labels
     init: true
@@ -454,7 +454,7 @@ services:
 
   analyzer:
     # 2026-11-17 — 납품판 대신 posco-web CI 가 서브모듈 핀으로 굽는 움직이는 태그(web · architect-api 와 같은 방식)
-    image: ghcr.io/uengine-oss/robo-posco-analyzer:delivery
+    image: ghcr.io/uengine-oss/robo-posco-analyzer:age
     restart: unless-stopped
     labels: *labels
     mem_limit: ${ROBO_MEM_ANALYZER:-0}

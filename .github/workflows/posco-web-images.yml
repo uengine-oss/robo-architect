@@ -30,7 +30,8 @@ name: posco-web images
 
 on:
   push:
-    branches: [main, posco-web]
+    # next/age-release(AGE 판)는 **`:age` 태그로만** 굽는다 — 포스코 지금 판 `:delivery` 를 덮지 않는다(2026-12-01).
+    branches: [main, posco-web, next/age-release]
     paths:
       - api/**
       - extensions/**
@@ -161,7 +162,13 @@ jobs:
             { test -f "$m/package.json" || test -f "$m/Dockerfile"; } || { echo "::error::서브모듈이 비었다: $m"; exit 1; }
           done
       - id: tag
-        run: echo "tag=posco-web-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+        # AGE 판 가지면 posco-age-<sha7> · age, 그 밖(main)은 posco-web-<sha7> · delivery.
+        run: |
+          if [ "$GITHUB_REF" = "refs/heads/next/age-release" ]; then
+            echo "tag=posco-age-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"; echo "moving=age" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=posco-web-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"; echo "moving=delivery" >> "$GITHUB_OUTPUT"
+          fi
       - name: 코드 생성 템플릿(커밋 핀)
         if: matrix.name == 'robo-posco-architect-api' || matrix.name == 'robo-posco-authority'
         run: bash scripts/fetch-templates.sh
@@ -188,16 +195,63 @@ jobs:
           # org.opencontainers.image.revision (가이드 §8 에 보는 법을 적어 뒀다).
           tags: |
             ghcr.io/uengine-oss/${{ matrix.name }}:${{ steps.tag.outputs.tag }}
-            ghcr.io/uengine-oss/${{ matrix.name }}:delivery
+            ghcr.io/uengine-oss/${{ matrix.name }}:${{ steps.tag.outputs.moving }}
           labels: |
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.uengine.robo.component=${{ matrix.name }}
             org.uengine.robo.topology=posco-web
 
+  # AGE 판 Bolt 게이트웨이 — ontological-db(public) age/main 의 bolt/ 를 정한 커밋으로 굽는다.
+  # 그 저장소의 age-supabase/gateway/build.sh 와 같은 방법(rust:1-alpine 정적 musl → alpine 한 장).
+  bolt-age:
+    needs: check
+    if: github.ref == 'refs/heads/next/age-release'
+    runs-on: ubuntu-24.04
+    env:
+      OG_REF: 8422117   # 2026-11-26 이 PC 에서 구워 시험한 커밋(OG_BOLT_AGE_CREATE_GRAPHS 기본 꺼짐)
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: uengine-oss/ontological-db
+          ref: ${{ env.OG_REF }}
+          path: ontological-db
+          fetch-depth: 0
+      - name: bolt/ 컴파일(정적 musl)
+        run: |
+          docker run --rm -v "$PWD/ontological-db:/src:ro" -v "$PWD/target:/target" -e CARGO_TARGET_DIR=/target \
+            -w /src/bolt rust:1-alpine sh -c 'apk add --no-cache musl-dev >/dev/null; cargo build --release --locked'
+          mkdir -p ctx && cp target/release/ontological-bolt ctx/ && test -x ctx/ontological-bolt
+      - id: tag
+        run: echo "tag=posco-age-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: ctx
+          file: ontological-db/age-supabase/gateway/Dockerfile
+          build-args: |
+            REVISION=${{ env.OG_REF }}
+          push: true
+          provenance: false
+          tags: |
+            ghcr.io/uengine-oss/robo-posco-graph-bolt-age:${{ steps.tag.outputs.tag }}
+            ghcr.io/uengine-oss/robo-posco-graph-bolt-age:age
+          labels: |
+            org.opencontainers.image.revision=${{ env.OG_REF }}
+            org.opencontainers.image.source=https://github.com/uengine-oss/ontological-db
+            org.uengine.robo.app-revision=${{ github.sha }}
+            org.uengine.robo.component=robo-posco-graph-bolt-age
+            org.uengine.robo.topology=posco-web
+
   pin:
     needs: build
-    if: github.event_name == 'workflow_dispatch' && inputs.pin
+    # AGE 판 가지에서는 박지 않는다 — compose 는 :age 를 이름으로 본다
+    if: github.event_name == 'workflow_dispatch' && inputs.pin && github.ref != 'refs/heads/next/age-release'
     runs-on: ubuntu-24.04
     permissions:
       contents: write

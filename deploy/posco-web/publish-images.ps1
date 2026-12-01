@@ -15,8 +15,9 @@ publish-images.ps1 — **인터넷 되는 PC 에서** CI 가 구운 이미지를
 param(
   [Parameter(Mandatory)][string]$Tag,
   # 열한 장 전부 :delivery (2026-11-19 밤부터 — compose 가 열한 장 모두 :delivery 를 본다)
-  [string[]]$Images = @('robo-posco-web:delivery', 'robo-posco-architect-api:delivery', 'robo-posco-analyzer:delivery',
-                        'robo-posco-authority:delivery', 'robo-posco-graph-age:delivery', 'robo-posco-graph-bolt-age:delivery',
+  # AGE 판(2026-12-01): 이 가지에서 구운 여섯은 :age(포스코 지금 판 :delivery 와 섞이지 않게), 나머지 다섯은 :delivery 그대로
+  [string[]]$Images = @('robo-posco-web:age', 'robo-posco-architect-api:age', 'robo-posco-analyzer:age',
+                        'robo-posco-authority:age', 'robo-posco-graph-age:age', 'robo-posco-graph-bolt-age:age',
                         'robo-posco-fabric:delivery', 'robo-posco-catalog:delivery', 'robo-posco-parser:delivery',
                         'robo-posco-gateway:delivery', 'robo-posco-wireframe:delivery'),
   [string]$Asset = 'images.tar',

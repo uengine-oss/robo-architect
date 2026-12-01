@@ -23,7 +23,7 @@ x-extra-hosts: &extra-hosts
 
 services:
   web:
-    image: ghcr.io/uengine-oss/robo-posco-web:delivery
+    image: ghcr.io/uengine-oss/robo-posco-web:age
     restart: unless-stopped
     labels: *labels
     environment:
@@ -44,7 +44,7 @@ services:
       start_period: 10s
 
   architect-api:
-    image: ghcr.io/uengine-oss/robo-posco-architect-api:delivery
+    image: ghcr.io/uengine-oss/robo-posco-architect-api:age
     restart: unless-stopped
     labels: *labels
     extra_hosts: *extra-hosts
@@ -176,7 +176,7 @@ services:
       start_period: 30s
 
   graph-bolt:
-    image: ghcr.io/uengine-oss/robo-posco-graph-bolt-age:delivery
+    image: ghcr.io/uengine-oss/robo-posco-graph-bolt-age:age
     restart: unless-stopped
     labels: *labels
     init: true
@@ -263,7 +263,7 @@ services:
 
   analyzer:
     # 2026-11-17 — 납품판 대신 posco-web CI 가 서브모듈 핀으로 굽는 움직이는 태그(web · architect-api 와 같은 방식)
-    image: ghcr.io/uengine-oss/robo-posco-analyzer:delivery
+    image: ghcr.io/uengine-oss/robo-posco-analyzer:age
     restart: unless-stopped
     labels: *labels
     mem_limit: ${ROBO_MEM_ANALYZER:-0}

@@ -23,7 +23,7 @@ x-extra-hosts: &extra-hosts
 
 services:
   graph-db:
-    image: ghcr.io/uengine-oss/robo-posco-graph-age:delivery
+    image: ghcr.io/uengine-oss/robo-posco-graph-age:age
     restart: unless-stopped
     labels: *labels
     ports:
@@ -46,7 +46,7 @@ services:
       start_period: 30s
 
   graph-init:
-    image: ghcr.io/uengine-oss/robo-posco-graph-age:delivery
+    image: ghcr.io/uengine-oss/robo-posco-graph-age:age
     restart: "no"
     labels: *labels
     entrypoint: ["bash", "-c"]
@@ -90,7 +90,7 @@ services:
         condition: service_healthy
 
   authority:
-    image: ghcr.io/uengine-oss/robo-posco-authority:delivery
+    image: ghcr.io/uengine-oss/robo-posco-authority:age
     restart: unless-stopped
     labels: *labels
     extra_hosts: *extra-hosts
@@ -127,7 +127,7 @@ services:
         condition: service_completed_successfully
 
   authority-init:
-    image: ghcr.io/uengine-oss/robo-posco-authority:delivery
+    image: ghcr.io/uengine-oss/robo-posco-authority:age
     restart: "no"
     labels: *labels
     environment:
