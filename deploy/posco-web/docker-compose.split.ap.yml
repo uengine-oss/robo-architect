@@ -28,6 +28,9 @@ services:
     labels: *labels
     environment:
       ARCHITECT_API_UPSTREAM: architect-api:8000
+      # 업로드 한 번의 크기 — 0 = 제한 없음(12-01 사용자: 레거시 업로드 500MB 한도는 의도한 것이 아니다 · 원작자 확인).
+      # 이미지 기본은 512m. 서버 디스크를 지키려면 .env 에 값(예: 2g)을 적는다.
+      NGINX_CLIENT_MAX_BODY_SIZE: ${ROBO_WEB_MAX_BODY_SIZE:-0}
     ports:
       - "${ROBO_WEB_BIND:-0.0.0.0}:${ROBO_WEB_PORT:-8080}:8080"
     depends_on:
@@ -339,6 +342,10 @@ services:
       # 한 번에 올리는 파일 수 — Tomcat 기본 50개(넘으면 같은 엉터리 413) · 1000(요청 인자 수)
       SERVER_TOMCAT_MAXPARTCOUNT: "100000"
       SERVER_TOMCAT_MAXPARAMETERCOUNT: "100000"
+      # 레거시 업로드 크기 — 파서 기본(파일 100MB · 한 번 500MB)을 없앤다(-1 = 제한 없음 · 12-01 사용자).
+      # 기본값은 파서 코드가 가장 낮은 우선순위로 넣는 것이라 여기 값이 이긴다. 다시 두려면 .env 에 예: 2GB.
+      SPRING_SERVLET_MULTIPART_MAX_FILE_SIZE: ${ROBO_UPLOAD_MAX_FILE_SIZE:--1}
+      SPRING_SERVLET_MULTIPART_MAX_REQUEST_SIZE: ${ROBO_UPLOAD_MAX_REQUEST_SIZE:--1}
       ROBO_DATA_DIR: /data
       PARSER_REPAIR_AGENT_ENABLED: "false"
       PARSER_REPAIR_AGENT_MAX_OUTPUT_TOKENS: "2048"
@@ -361,6 +368,8 @@ services:
     environment:
       SERVER_PORT: "9000"
       ROBO_ANTLR_URL: http://parser:8081
+      # 큰 업로드는 파서가 받아 저장하는 데 30초(이미지 기본)를 넘길 수 있다 — 응답을 더 기다린다(12-01).
+      SPRING_CLOUD_GATEWAY_SERVER_WEBFLUX_HTTPCLIENT_RESPONSETIMEOUT: ${ROBO_GATEWAY_RESPONSE_TIMEOUT:-3600s}
       ROBO_ANALYZER_URL: http://analyzer:5502
       ROBO_CATALOG_URL: http://catalog:5503
       ROBO_DATA_FABRIC_URL: http://fabric:8404
