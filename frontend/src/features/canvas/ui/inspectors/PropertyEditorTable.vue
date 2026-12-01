@@ -133,7 +133,7 @@ function snapshotPropsFromNode(n) {
   vos.forEach((vo, idx) => {
     if (vo && vo.name) {
       result.push({
-        id: `vo-${vo.name}-${idx}`,
+        id: `vo-${idx}`,   // 순서로 — 표준 확정으로 이름이 바뀌어도 같은 줄
         name: String(vo.name ?? ''),
         displayName: String(vo.displayName ?? ''),
         type: 'ValueObject',
@@ -145,7 +145,10 @@ function snapshotPropsFromNode(n) {
         fieldType: 'valueObject',
         referencedAggregateName: vo.referencedAggregateName || null,
         parentType: String(data?.type ?? ''),
-        parentId: String(n?.id ?? '')
+        parentId: String(n?.id ?? ''),
+        // VO 이름의 표준 — 여기서 확정(하위 필드는 데이터 탭 VO 편집에서)
+        std: pickStd(vo),
+        embedded: { kind: 'vo', voName: String(vo.name) }
       })
     }
   })
@@ -217,14 +220,34 @@ function onStdAppliedEmbedded(payload) {
   if (aggId && canvasStore.isOnCanvas(aggId)) canvasStore.patchNodeData(aggId, { enumerations, valueObjects })
   const fresh = snapshotPropsFromNode({ ...(props.node || {}), data: { ...(props.node?.data || {}), enumerations, valueObjects } })
   const byId = new Map(fresh.filter(r => r.embedded).map(r => [r.id, r]))
+  // enum · VO 이름이 바뀌면 서버가 그 타입을 쓰는 속성 type 도 바꿨다 — 이 표의 속성 줄도 같이(X · List<X> · X[])
+  const renamed = new Map()
+  for (const r of state.rows || []) {
+    const f = r?.embedded && byId.get(r.id)
+    if (f && f.name !== r.name && r.name) renamed.set(r.name, f.name)
+  }
+  const retype = (t) => {
+    for (const [o, n] of renamed) {
+      if (t === o) return n
+      if (t === `List<${o}>`) return `List<${n}>`
+      if (t === `${o}[]`) return `${n}[]`
+    }
+    return t
+  }
   for (const list of [state.rows, state.initial]) {
     for (const r of list || []) {
       const f = r?.embedded && byId.get(r.id)
       if (f) Object.assign(r, { name: f.name, displayName: f.displayName, std: f.std, embedded: f.embedded })
+      else if (renamed.size && r?.fieldType === 'property') r.type = retype(r.type)
     }
   }
-  log.info('standard_item_embedded_applied', 'Standard item applied to enum/VO field.', {
-    aggregateId: aggId, kind: payload?.item ? (payload.item.items ? 'enum' : 'voField') : null,
+  if (renamed.size && aggId && canvasStore.isOnCanvas(aggId)) {
+    const node = (canvasStore.nodes || []).find(n => n.id === aggId)
+    const list = Array.isArray(node?.data?.properties) ? node.data.properties : null
+    if (list) canvasStore.patchNodeData(aggId, { properties: list.map(p => ({ ...p, type: retype(p?.type) })) })
+  }
+  log.info('standard_item_embedded_applied', 'Standard item applied to enum/VO.', {
+    aggregateId: aggId, kind: payload?.item ? (payload.item.items ? 'enum' : payload.item.fields ? 'vo' : 'voField') : null,
     retypedProperties: payload?.retypedProperties || 0
   })
 }
