@@ -407,12 +407,19 @@ const visibleRows = computed(() => {
   return (state.rows || []).filter(r => r && r.id && !deleted.has(r.id))
 })
 
+// 이름 겹침은 같은 자리끼리만 센다 — 속성은 속성끼리, enum · VO 는 둘 다 타입이라 타입끼리(2026-12-01).
+// 속성 `ORD_STAT_CD`(상태 컬럼)와 enum `ORD_STAT_CD`(그 코드값)는 같은 표준으로 확정돼 이름이 같아도 정상이다 —
+// 전에는 한 줄로 세어 "중복 name" 오류가 나 Save Properties 가 막혔다.
+function nameScope(r) {
+  return r?.fieldType === 'enum' || r?.fieldType === 'valueObject' ? 'type' : 'property'
+}
 const duplicateNameMap = computed(() => {
   const map = new Map()
   const rows = visibleRows.value
   for (const r of rows) {
-    const key = normalizeName(r?.name)
-    if (!key) continue
+    const name = normalizeName(r?.name)
+    if (!name) continue
+    const key = `${nameScope(r)}:${name}`
     map.set(key, (map.get(key) || 0) + 1)
   }
   return map
@@ -430,7 +437,7 @@ const rowIssues = computed(() => {
     if (!name) issues[id].errors.push('name은 필수입니다.')
     if (!type) issues[id].errors.push('type은 필수입니다.')
 
-    if (name && (duplicateNameMap.value.get(name) || 0) > 1) {
+    if (name && (duplicateNameMap.value.get(`${nameScope(r)}:${name}`) || 0) > 1) {
       issues[id].errors.push(`중복 name: "${name}"`)
     }
 
