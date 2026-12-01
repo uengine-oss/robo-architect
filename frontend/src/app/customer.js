@@ -22,6 +22,8 @@ const DEFAULTS = Object.freeze({
     proposals: true,
     // 헌장(Constitution) 진입점 — Proposals 를 따라간다(헌장을 읽는 것이 Proposal 뿐).
     constitution: null,
+    // 템플릿 탭(템플릿 기반 코드 생성, ENT-GEN-001) — 포스코 전용 기능(2026-12-01 사용자). 기본 판에서는 숨긴다.
+    templates: false,
   },
   legacy: {
     // 'auto' = 데스크톱이 고른 폴더가 있으면 경로 모드, 없으면 업로드 · 'upload' = 늘 폴더 업로드.
@@ -81,5 +83,6 @@ export const EDITION = typeof __ROBO_EDITION__ === 'string' ? __ROBO_EDITION__ :
 /** 상단 탭 목록에서 이 고객이 감춘 것을 뺀다. */
 export function visibleTabs(all) {
   const hidden = new Set(customer.shell.hiddenTabs || [])
+  if (customer.features.templates === false) hidden.add('Template')
   return all.filter((t) => !hidden.has(t))
 }
