@@ -1,4 +1,5 @@
 <script setup>
+import { shouldAskProjectHome } from '@/app/codeEntry'
 // 왼쪽 아이콘 레일 — Ontological Studio 의 Studio 레일과 같은 모양(패밀리 룩).
 // 상단 탭 막대(TopBar)에 있던 화면 전환을 여기로 옮겼다. 위에 브랜드 박스, 가운데 화면,
 // 아래에 그래프 연결 상태 · 테마 · 개발사 표시.
@@ -87,7 +88,8 @@ async function select(tab, event) {
   const shellTabs = hasShellTabs.value
   const inPlace = tab === 'Legacy' ? false : wantsInPlace(event)
   // 코드 화면은 작업 폴더를 아직 안 골랐으면 App 이 PRD 안내를 띄운다(onRailSelect) — 그 길을 그대로 탄다.
-  const codeUnset = tab === 'Code' && !codeWorkspaceSet()
+  // 프로포절 진행 중이면 홈이 없어도 코드 탭(샌드박스)으로 연다 — 규칙은 app/codeEntry.js(12-01)
+  const codeUnset = tab === 'Code' && await shouldAskProjectHome()
   const target = codeUnset ? null : railTabTarget({ tab, current: isActive(tab), shellTabs, inPlace })
   if (target) {
     try {
@@ -98,9 +100,6 @@ async function select(tab, event) {
   emit('update:activeTab', tab)
 }
 
-function codeWorkspaceSet() {
-  try { return !!localStorage.getItem('claude_code_workspace_root') } catch { return false }
-}
 
 // 설정 · Figma 창은 TopBar 가 들고 있다 — 이벤트로 연다
 function openEv(name) { window.dispatchEvent(new CustomEvent(name)) }
