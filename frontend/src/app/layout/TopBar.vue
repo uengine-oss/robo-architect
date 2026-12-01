@@ -1,4 +1,5 @@
 <script setup>
+import { shouldAskProjectHome } from '@/app/codeEntry'
 import ProjectPicker from '@/features/projects/ui/ProjectPicker.vue'
 import ViewerChips from '@/features/collab/ui/ViewerChips.vue'
 import UserMenu from '@/features/auth/ui/UserMenu.vue'
@@ -49,17 +50,6 @@ const showPRDModal = ref(false)
 const showFigmaBindingModal = ref(false)
 const showSettingsPanel = ref(false)
 
-// ClaudeCodeWorkspace 가 workspace root 를 저장하는 키와 동일.
-// Code 탭 첫 진입(=프로젝트 홈 미생성) 시 PRD 생성 모달을 띄워 홈 생성을 유도하는 데 사용.
-const CODE_WORKSPACE_ROOT_KEY = 'claude_code_workspace_root'
-
-function hasProjectHome() {
-  try {
-    return !!localStorage.getItem(CODE_WORKSPACE_ROOT_KEY)
-  } catch {
-    return false
-  }
-}
 
 // 레일에서 Code 를 골랐는데 프로젝트 홈이 없으면 App 이 이 이벤트로 PRD 모달을 부탁한다
 if (typeof window !== 'undefined') {
@@ -69,8 +59,9 @@ if (typeof window !== 'undefined') {
   window.addEventListener('robo:open-figma', () => { if (FIGMA_VISIBLE.value) showFigmaBindingModal.value = true })
 }
 
-function selectTab(tab) {
-  if (tab === 'Code' && !hasProjectHome()) {
+async function selectTab(tab) {
+  // 12-01: 프로포절 진행 중이면 홈이 없어도 코드 탭(샌드박스)으로 — 규칙은 app/codeEntry.js
+  if (tab === 'Code' && await shouldAskProjectHome()) {
     showPRDModal.value = true
     return
   }

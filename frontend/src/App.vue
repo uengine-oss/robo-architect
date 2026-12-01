@@ -1,4 +1,5 @@
 <script setup>
+import { shouldAskProjectHome } from '@/app/codeEntry'
 import { onMounted, onUnmounted, ref, computed, markRaw, provide, watch, nextTick } from 'vue'
 import { loadServerFeatures } from '@/app/featureVisibility'
 import SideRail from '@/app/layout/SideRail.vue'
@@ -337,14 +338,11 @@ async function _onGraphInvalidated(e) {
 const currentComponent = computed(() => tabComponents[activeTab.value])
 
 // 레일에서 화면을 고를 때 — Code 는 프로젝트 홈(코드 폴더)이 있어야 연다(TopBar 와 같은 규칙).
-function onRailSelect(tab) {
-  if (tab === 'Code') {
-    let home = ''
-    try { home = localStorage.getItem('claude_code_workspace_root') || '' } catch { /* ignore */ }
-    if (!home) {
-      window.dispatchEvent(new CustomEvent('robo:open-prd'))
-      return
-    }
+// 12-01: 프로포절 진행 중이면 홈이 없어도 코드 탭(샌드박스)으로 — 규칙은 app/codeEntry.js
+async function onRailSelect(tab) {
+  if (tab === 'Code' && await shouldAskProjectHome()) {
+    window.dispatchEvent(new CustomEvent('robo:open-prd'))
+    return
   }
   activeTab.value = tab
 }
