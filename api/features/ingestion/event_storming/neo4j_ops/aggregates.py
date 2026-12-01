@@ -17,6 +17,15 @@ from ._bulk_helper import (
 )
 
 
+def _keep_std(src: Any, dst: dict[str, Any]) -> dict[str, Any]:
+    """enum 항목의 표준 칸(standard* · originalName …)을 지우지 않는다(2026-12-01)."""
+    if isinstance(src, dict):
+        from api.features.standard_items.embedded import keep_std_keys
+
+        keep_std_keys(src, dst)
+    return dst
+
+
 def _normalize_aggregate_enums(enumerations: Any) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     if not enumerations:
@@ -25,14 +34,12 @@ def _normalize_aggregate_enums(enumerations: Any) -> list[dict[str, Any]]:
         if isinstance(enum, dict):
             enum_name = enum.get("name")
             if enum_name:
-                out.append(
-                    {
+                out.append(_keep_std(enum, {
                         "name": str(enum_name),
                         "displayName": enum.get("displayName"),
                         "alias": enum.get("alias"),
                         "items": enum.get("items", []),
-                    }
-                )
+                    }))
         else:
             enum_name = getattr(enum, "name", None)
             if enum_name:
@@ -63,7 +70,7 @@ def _normalize_aggregate_value_objects(value_objects: Any) -> list[dict[str, Any
                 fields_dicts.append(field)
             else:
                 fields_dicts.append(
-                    {"name": getattr(field, "name", ""), "type": getattr(field, "type", "")}
+                    {"name": getattr(field, "name", ""), "type": getattr(field, "type", ""), "displayName": getattr(field, "displayName", None)}
                 )
         if is_dict:
             ref_agg = vo.get("referenced_aggregate_name")
@@ -237,12 +244,12 @@ class AggregateOps:
                     if isinstance(enum, dict):
                         enum_name = enum.get("name")
                         if enum_name:  # Only add if name exists
-                            enum_list.append({
+                            enum_list.append(_keep_std(enum, {
                                 "name": str(enum_name),
                                 "displayName": enum.get("displayName"),
                                 "alias": enum.get("alias"),
                                 "items": enum.get("items", [])
-                            })
+                            }))
                     else:
                         # Handle Pydantic model
                         enum_name = getattr(enum, "name", None)
@@ -634,12 +641,12 @@ class AggregateOps:
                     if isinstance(enum, dict):
                         enum_name = enum.get("name")
                         if enum_name:  # Only add if name exists
-                            enum_list.append({
+                            enum_list.append(_keep_std(enum, {
                                 "name": str(enum_name),
                                 "displayName": enum.get("displayName"),
                                 "alias": enum.get("alias"),
                                 "items": enum.get("items", [])
-                            })
+                            }))
                     else:
                         # Handle Pydantic model
                         enum_name = getattr(enum, "name", None)

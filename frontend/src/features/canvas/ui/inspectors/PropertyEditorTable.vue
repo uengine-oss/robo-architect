@@ -119,7 +119,7 @@ function snapshotPropsFromNode(n) {
   enums.forEach((e, idx) => {
     if (e && e.name) {
       result.push({
-        id: `enum-${e.name}-${idx}`,
+        id: `enum-${idx}`,   // 순서로 — 표준 확정으로 이름이 바뀌어도 같은 줄
         name: String(e.name ?? ''),
         displayName: String(e.displayName ?? ''),
         type: 'Enum',
@@ -130,7 +130,10 @@ function snapshotPropsFromNode(n) {
         isReadOnly: true,
         fieldType: 'enum',
         parentType: String(data?.type ?? ''),
-        parentId: String(n?.id ?? '')
+        parentId: String(n?.id ?? ''),
+        // 표준항목(2026-12-01) — enum 은 Aggregate 안 JSON 에 산다. 팝업이 이 자리로 확정한다
+        std: pickStd(e),
+        embedded: { kind: 'enum', enumName: String(e.name) }
       })
     }
   })
@@ -152,6 +155,26 @@ function snapshotPropsFromNode(n) {
         referencedAggregateName: vo.referencedAggregateName || null,
         parentType: String(data?.type ?? ''),
         parentId: String(n?.id ?? '')
+      })
+      // VO 안의 필드 — 표준은 필드마다(2026-12-01). 읽기 전용 줄로 보이고 배지로 확정한다
+      ;(Array.isArray(vo.fields) ? vo.fields : []).forEach((f, fi) => {
+        if (!f || !f.name) return
+        result.push({
+          id: `vof-${idx}-${fi}`,
+          name: `${vo.name}.${f.name}`,
+          displayName: String(f.displayName ?? ''),
+          type: String(f.type ?? ''),
+          description: `${vo.displayName || vo.name} 의 필드`,
+          isKey: false,
+          isForeignKey: false,
+          isRequired: false,
+          isReadOnly: true,
+          fieldType: 'voField',
+          parentType: String(data?.type ?? ''),
+          parentId: String(n?.id ?? ''),
+          std: pickStd(f),
+          embedded: { kind: 'voField', voName: String(vo.name), fieldName: String(f.name) }
+        })
       })
     }
   })
@@ -196,7 +219,10 @@ function isSavedProperty(row) {
   return row?.fieldType === 'property' && !row?.isReadOnly && id && !id.startsWith('prop-temp-') && !id.startsWith('prop-noid-')
 }
 function showStdBadge(row) {
-  return STANDARD_ITEMS_VISIBLE.value && isSavedProperty(row) && !isAnyPreviewActive.value
+  if (!STANDARD_ITEMS_VISIBLE.value || isAnyPreviewActive.value) return false
+  // enum · VO 필드는 저장된 Aggregate 안에 있을 때만(아직 저장 전인 요소는 확정할 자리가 없다)
+  if (row?.embedded) return props.node?.data?.type === 'Aggregate' && !!props.node?.id && !String(props.node.id).startsWith('temp')
+  return isSavedProperty(row)
 }
 function stdCandidateCount(row) {
   try { return (JSON.parse(row?.std?.standardCandidatesJson || '[]') || []).length } catch { return 0 }
@@ -219,7 +245,7 @@ function stdBadgeTitle(row) {
   return [head, s.standardNote, '눌러서 표준을 검색 · 확정'].filter(Boolean).join(' · ')
 }
 function openStdModal(row) {
-  stdModal.row = row
+  stdModal.row = row?.embedded ? { ...row, aggregateId: props.node?.id } : row
   stdModal.open = true
 }
 // 팝업 응답 {property, propagated[]} — 이 표의 행과, 캔버스에 올라 있는 요소(전파된 다른 요소 포함)의 속성 목록을 고친다
@@ -232,7 +258,27 @@ function patchCanvasProperty(parentId, prop) {
     properties: list.map(p => (p?.id === prop.id ? { ...p, ...pickStd(prop), displayName: prop.displayName ?? p.displayName, name: prop.name || p.name } : p))
   })
 }
+function onStdAppliedEmbedded(payload) {
+  // 서버가 돌려준 Aggregate 의 enum · VO 를 캔버스 노드와 이 표에 — enum · VO 필드 줄만 새로 만든다
+  const enumerations = payload?.enumerations || []
+  const valueObjects = payload?.valueObjects || []
+  const aggId = payload?.aggregateId
+  if (aggId && canvasStore.isOnCanvas(aggId)) canvasStore.patchNodeData(aggId, { enumerations, valueObjects })
+  const fresh = snapshotPropsFromNode({ ...(props.node || {}), data: { ...(props.node?.data || {}), enumerations, valueObjects } })
+  const byId = new Map(fresh.filter(r => r.embedded).map(r => [r.id, r]))
+  for (const list of [state.rows, state.initial]) {
+    for (const r of list || []) {
+      const f = r?.embedded && byId.get(r.id)
+      if (f) Object.assign(r, { name: f.name, displayName: f.displayName, std: f.std, embedded: f.embedded })
+    }
+  }
+  log.info('standard_item_embedded_applied', 'Standard item applied to enum/VO field.', {
+    aggregateId: aggId, kind: payload?.item ? (payload.item.items ? 'enum' : 'voField') : null,
+    retypedProperties: payload?.retypedProperties || 0
+  })
+}
 function onStdApplied(payload) {
+  if (payload?.embedded) return onStdAppliedEmbedded(payload)
   const prop = payload?.property || payload
   if (!prop?.id) return
   const next = pickStd(prop)

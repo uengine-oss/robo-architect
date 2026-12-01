@@ -80,10 +80,17 @@ watch(
   { immediate: true }
 )
 
+const embedded = computed(() => props.property?.embedded || null)
+
 function pick(it) {
   if (!it.active) return
   picked.value = it
-  loadTargets(it)
+  if (!embedded.value) loadTargets(it)   // enum · VO 필드는 같이 바꿀 곳 목록이 없다(enum 은 타입 쓰는 속성을 서버가 같이 바꾼다)
+}
+
+function embeddedBody(extra = {}) {
+  const e = embedded.value || {}
+  return { aggregateId: props.property?.aggregateId, kind: e.kind, enumName: e.enumName, voName: e.voName, fieldName: e.fieldName, ...extra }
 }
 
 async function loadTargets(it) {
@@ -115,6 +122,24 @@ async function apply() {
   if (!picked.value || !props.property?.id) return
   saving.value = true
   error.value = ''
+  if (embedded.value) {
+    try {
+      const r = await fetch('/api/standard-items/embedded/apply', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(embeddedBody({ standardId: picked.value.id, standardName: picked.value.name, applyDisplayName: applyDisplayName.value }))
+      })
+      const body = await r.json().catch(() => ({}))
+      if (!r.ok) throw new Error(body.detail || `확정 실패(${r.status})`)
+      emit('applied', { ...body, embedded: true })
+      emit('close')
+    } catch (e) {
+      error.value = String(e?.message || e)
+    } finally {
+      saving.value = false
+    }
+    return
+  }
   try {
     const r = await fetch('/api/standard-items/apply', {
       method: 'POST',
@@ -142,6 +167,22 @@ async function revert() {
   if (!props.property?.id) return
   saving.value = true
   error.value = ''
+  if (embedded.value) {
+    try {
+      const r = await fetch('/api/standard-items/embedded/revert', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(embeddedBody())
+      })
+      const body = await r.json().catch(() => ({}))
+      if (!r.ok) throw new Error(body.detail || `되돌리기 실패(${r.status})`)
+      emit('applied', { ...body, embedded: true })
+      emit('close')
+    } catch (e) {
+      error.value = String(e?.message || e)
+    } finally {
+      saving.value = false
+    }
+    return
+  }
   try {
     const r = await fetch('/api/standard-items/revert', {
       method: 'POST',
@@ -219,7 +260,10 @@ function fmtLen(it) {
               </tr>
             </tbody>
           </table>
-          <div v-if="picked" class="std-modal__targets">
+          <div v-if="embedded && picked" class="std-modal__muted">
+            {{ embedded.kind === 'enum' ? 'enum 이름이 바뀌면 이 enum 을 타입으로 쓰는 속성(이 Aggregate · 그 Command · 그 Event)의 타입도 같이 바뀝니다.' : 'VO 의 이 필드만 바뀝니다.' }}
+          </div>
+          <div v-if="picked && !embedded" class="std-modal__targets">
             <div class="std-modal__targets-head">
               같이 바꿀 곳
               <span v-if="targetsLoading"> — 찾는 중…</span>
