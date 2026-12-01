@@ -1,5 +1,10 @@
 <script setup>
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+// 표준항목(2026-12-01 사용자) — VO 필드 표준은 데이터 탭의 이 표에서 확정한다(Aggregate 인스펙터는 enum · VO 이름까지)
+import { STANDARD_ITEMS_VISIBLE } from '@/app/featureVisibility'
+import { isAnyPreviewActive } from '@/app/previewSession'
+import StandardItemSearchModal from './StandardItemSearchModal.vue'
+import { pickStd, stdBadgeLabel, stdBadgeTitle } from './standardBadge'
 
 const props = defineProps({
   fields: {
@@ -9,10 +14,14 @@ const props = defineProps({
   disabled: {
     type: Boolean,
     default: false
-  }
+  },
+  // 표준 배지용 — 저장된 Aggregate 와 VO 이름, 저장된 필드(이 이름들만 서버에서 찾을 수 있다)
+  aggregateId: { type: String, default: '' },
+  voName: { type: String, default: '' },
+  savedFields: { type: Array, default: () => [] }
 })
 
-const emit = defineEmits(['update:fields'])
+const emit = defineEmits(['update:fields', 'std-applied'])
 
 const IconTrash = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>`
 
@@ -34,12 +43,15 @@ function fieldsEqual(a, b) {
   for (let i = 0; i < a.length; i++) {
     if (String(a[i]?.name || '') !== String(b[i]?.name || '')) return false
     if (String(a[i]?.type || '') !== String(b[i]?.type || '')) return false
+    if (String(a[i]?.standardMatch || '') !== String(b[i]?.standardMatch || '')) return false
+    if (String(a[i]?.standardId || '') !== String(b[i]?.standardId || '')) return false
   }
   return true
 }
 
 watch(() => props.fields, (newFields) => {
   const mapped = (newFields || []).map(f => ({
+    ...(f || {}),
     name: String(f?.name || ''),
     type: String(f?.type || '')
   }))
@@ -49,8 +61,37 @@ watch(() => props.fields, (newFields) => {
 }, { immediate: true, deep: true })
 
 watch(localFields, (newFields) => {
-  emit('update:fields', newFields.map(f => ({ name: f.name, type: f.type })))
+  emit('update:fields', newFields.map(f => ({ ...f })))
 }, { deep: true })
+
+// ---- 표준 배지 · 팝업 ----
+const stdModal = reactive({ open: false, row: null })
+const savedNames = computed(() => new Set((props.savedFields || []).map(f => String(f?.name || '')).filter(Boolean)))
+function showStdBadge(field) {
+  if (!STANDARD_ITEMS_VISIBLE.value || isAnyPreviewActive.value) return false
+  const id = String(props.aggregateId || '')
+  if (!id || id.startsWith('temp') || !props.voName) return false
+  return savedNames.value.has(String(field?.name || ''))   // 아직 저장 안 한 필드는 서버에 확정할 자리가 없다
+}
+function stdRow(field) {
+  return { std: pickStd(field) }
+}
+function openStdModal(field) {
+  const fieldName = String(field?.name || '')
+  stdModal.row = {
+    id: `vof-${props.voName}-${fieldName}`,
+    name: fieldName,
+    displayName: String(field?.displayName || ''),
+    std: pickStd(field),
+    aggregateId: props.aggregateId,
+    embedded: { kind: 'voField', voName: String(props.voName), fieldName }
+  }
+  stdModal.open = true
+}
+function onStdApplied(payload) {
+  // 서버가 돌려준 Aggregate 의 enum · VO 전체 — 부모가 스토어 · 캔버스를 고치고, 이 표는 props 로 다시 받는다
+  emit('std-applied', payload)
+}
 
 const visibleFields = computed(() => {
   return localFields.value || []
@@ -204,6 +245,14 @@ onUnmounted(() => {
                 placeholder="ex) orderId"
                 @keydown="handleRowKeydown($event, rowIndex, 'name')"
               />
+              <button
+                v-if="showStdBadge(field)"
+                class="prop-std-badge"
+                :class="`prop-std-badge--${field.standardMatch || 'none'}`"
+                :disabled="disabled"
+                :title="stdBadgeTitle(stdRow(field))"
+                @click="openStdModal(field)"
+              >{{ stdBadgeLabel(stdRow(field)) }}</button>
               <div v-if="fieldIssues[rowIndex]?.errors?.length" class="prop-issue error">
                 {{ fieldIssues[rowIndex].errors.find(e => e.includes('name')) || '' }}
               </div>
@@ -275,10 +324,39 @@ onUnmounted(() => {
         </tbody>
       </table>
     </div>
+
+    <StandardItemSearchModal
+      :visible="stdModal.open"
+      :property="stdModal.row"
+      @close="stdModal.open = false"
+      @applied="onStdApplied"
+    />
   </div>
 </template>
 
 <style scoped>
+.prop-std-badge {
+  display: inline-block;
+  margin-top: 2px;
+  padding: 0 5px;
+  border-radius: 8px;
+  border: 1px solid var(--color-border);
+  background: transparent;
+  color: var(--color-text-light);
+  font-size: 0.62rem;
+  line-height: 1.5;
+  cursor: pointer;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.prop-std-badge--matched,
+.prop-std-badge--confirmed { border-color: #2f9e6b; color: #2f9e6b; }
+.prop-std-badge--suggested { border-color: #d39b1b; color: #d39b1b; }
+.prop-std-badge--candidates { border-color: #8a6fd1; color: #8a6fd1; }
+.prop-std-badge--unverified { border-style: dashed; }
+
 .prop-editor {
   margin-top: 12px;
   border: 1px solid var(--color-border);

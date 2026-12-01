@@ -7,6 +7,7 @@ import { isPreviewFor, usePreviewSession } from '@/app/previewSession'
 import PropertyEditorTable from './inspectors/PropertyEditorTable.vue'
 import EnumItemsTable from './inspectors/EnumItemsTable.vue'
 import VoFieldsTable from './inspectors/VoFieldsTable.vue'
+import { useCanvasStore } from '@/features/canvas/canvas.store'
 
 const props = defineProps({
   aggregateId: String,
@@ -104,7 +105,9 @@ const referencedAggregateProperties = computed(() => {
 
 watch(editingVo, (vo) => {
   if (vo) {
+    // 필드의 다른 칸(displayName · 표준 칸)도 그대로 — 저장할 때 표준이 지워지지 않게(2026-12-01)
     voFields.value = (vo.fields || []).map(f => ({
+      ...(f || {}),
       name: String(f?.name || ''),
       type: String(f?.type || '')
     }))
@@ -131,6 +134,19 @@ watch(voReferencedAggregateName, (newName) => {
 watch(() => voFieldsTableRef.value?.hasBlockingErrors, (hasErrors) => {
   voFieldsHasErrors.value = hasErrors || false
 }, { immediate: true })
+
+// VO 필드 표준 확정 · 되돌림 뒤 — 서버가 돌려준 enum · VO 를 데이터 탭 스토어와 캔버스에 넣는다
+const canvasStore = useCanvasStore()
+function onVoStdApplied(payload) {
+  const aggId = payload?.aggregateId || props.aggregateId
+  const enumerations = payload?.enumerations || []
+  const valueObjects = payload?.valueObjects || []
+  for (const bc of store.boundedContexts || []) {
+    const agg = bc.aggregates?.find(a => a.id === aggId)
+    if (agg) { agg.enumerations = enumerations; agg.valueObjects = valueObjects; break }
+  }
+  if (aggId && canvasStore.isOnCanvas?.(aggId)) canvasStore.patchNodeData(aggId, { enumerations, valueObjects })
+}
 
 async function saveVoFields() {
   if (!editingVo.value || !props.aggregateId) return
@@ -461,6 +477,10 @@ async function saveAggregateProperties() {
           ref="voFieldsTableRef"
           v-model:fields="voFields"
           :disabled="false"
+          :aggregate-id="aggregateId"
+          :vo-name="aggregateData?.valueObjects?.[voIndex]?.name || ''"
+          :saved-fields="editingVo.fields || []"
+          @std-applied="onVoStdApplied"
         />
         
         <div class="inspector-actions">
