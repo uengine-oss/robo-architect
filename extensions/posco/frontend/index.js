@@ -22,6 +22,8 @@ export default {
   },
   features: {
     proposals: false,
+    // 템플릿 탭(DX 5계층 Java 생성)은 포스코에서만 쓴다 — 코어 기본은 숨김
+    templates: true,
   },
   // 레거시 분석은 폴더를 **올려서** 한다(서버의 경로를 지정하는 모드 안 씀).
   legacy: {
