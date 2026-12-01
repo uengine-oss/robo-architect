@@ -179,6 +179,62 @@ def rename_gwt_keys(test_cases_json: str | None, old: str, new: str) -> str | No
     return json.dumps(cases, ensure_ascii=False) if changed else None
 
 
+def _rename_nested(obj: Any, old: str, new: str) -> bool:
+    """중첩 객체 안(깊이 1 아래)의 키 old → new — VO 필드 값 `{"address": {"zipCode": …}}` 같은 꼴."""
+    changed = False
+    if isinstance(obj, dict):
+        for k in list(obj.keys()):
+            v = obj[k]
+            if isinstance(v, dict):
+                if old in v and new not in v:
+                    obj[k] = {(new if kk == old else kk): vv for kk, vv in v.items()}
+                    changed = True
+                changed = _rename_nested(obj[k], old, new) or changed
+            elif isinstance(v, list):
+                for it in v:
+                    changed = _rename_nested({"_": it}, old, new) or changed
+    return changed
+
+
+def rename_gwt_keys_nested(test_cases_json: str | None, old: str, new: str) -> str | None:
+    """GWT testCases 의 필드 값에서 **중첩된** 키만 old → new(맨 위 키는 속성 이름이라 건드리지 않는다)."""
+    if not test_cases_json:
+        return None
+    try:
+        cases = json.loads(test_cases_json)
+    except (TypeError, ValueError):
+        return None
+    changed = False
+    for tc in cases if isinstance(cases, list) else []:
+        if isinstance(tc, dict):
+            for k in _GWT_KEYS:
+                if isinstance(tc.get(k), dict):
+                    changed = _rename_nested(tc[k], old, new) or changed
+    return json.dumps(cases, ensure_ascii=False) if changed else None
+
+
+def rename_gwt_in_family(tx, parent_ids: list[str], old: str, new: str, *, nested: bool) -> int:
+    """이 Aggregate · 그 Command · 그 Event 에 붙은 GWT 의 예시 키를 old → new(enum 은 맨 위 키, VO 필드는 중첩 키)."""
+    if not old or not new or old == new or not parent_ids:
+        return 0
+    found: dict[str, Any] = {}
+    # 라벨을 늘 적는다(AGE 게이트웨이 · 라벨 없는 MATCH 는 모든 표를 훑는다)
+    qs = [f"MATCH (par:{lb})-[:HAS_GWT]->(g:GWT) WHERE par.id IN $ids RETURN g.id AS id, g.testCases AS tc"
+          for lb in ("Aggregate", "Command", "Event")]
+    qs += [f"MATCH (g:GWT)-[:REFERENCES]->(par:{lb}) WHERE par.id IN $ids RETURN g.id AS id, g.testCases AS tc"
+           for lb in ("Aggregate", "Command", "Event")]
+    for q in qs:
+        for r in _rows(tx, q, ids=parent_ids):
+            found.setdefault(r["id"], r.get("tc"))
+    n = 0
+    for gid in sorted(found):
+        out = rename_gwt_keys_nested(found[gid], old, new) if nested else rename_gwt_keys(found[gid], old, new)
+        if out is not None:
+            tx.run("MATCH (g:GWT {id: $id}) SET g.testCases = $tc", id=gid, tc=out)
+            n += 1
+    return n
+
+
 def rename_property(tx, prop: dict[str, Any], new_name: str | None) -> dict[str, Any] | None:
     """속성 name 을 바꾸고 name 으로 잇는 곳을 같이 고친다. 바뀐 것이 없으면 None.
 

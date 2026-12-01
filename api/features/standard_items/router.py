@@ -34,7 +34,13 @@ from api.features.accounts.guard import current_uid
 from api.features.standard_items.annotate import get_standard_provider, lookup_keywords
 from api.features.standard_items.contracts import StandardItem, now_iso
 from api.features.standard_items.matching import CONFIRMED, STD_FIELDS, item_json, rank, rename_enabled
-from api.features.standard_items.propagation import NameConflict, find_targets, preselect, rename_property
+from api.features.standard_items.propagation import (
+    NameConflict,
+    find_targets,
+    preselect,
+    rename_gwt_in_family,
+    rename_property,
+)
 from api.platform.neo4j import get_session
 from api.platform.observability.smart_logger import SmartLogger
 
@@ -282,3 +288,122 @@ async def revert_standard_item(body: RevertBody, request: Request) -> dict[str, 
     SmartLogger.log("INFO", "Standard item reverted", category="standard_items.revert",
                     params={"property": body.propertyId, "by": uid, "batch": batch, "reverted": len(done)})
     return {"property": _public(out), "propagated": others, "batchId": batch}
+
+
+# ── enum · VO 필드(Aggregate 안 JSON) — 2026-12-01 ─────────────────────────────────────────────
+class EmbeddedBody(BaseModel):
+    aggregateId: str
+    kind: str                      # "enum" | "voField"
+    enumName: str | None = None
+    voName: str | None = None
+    fieldName: str | None = None
+    standardId: str | None = None
+    standardName: str | None = None
+    applyDisplayName: bool = True
+
+
+def _agg_family(tx, agg_id: str) -> list[str]:
+    ids = {agg_id}
+    for q in (
+        "MATCH (a:Aggregate {id: $id})-[:HAS_COMMAND]->(c:Command) RETURN c.id AS id",
+        "MATCH (a:Aggregate {id: $id})-[:HAS_COMMAND]->(c:Command)-[:EMITS]->(e:Event) RETURN e.id AS id",
+    ):
+        ids |= {r["id"] for r in tx.run(q, id=agg_id) if r["id"]}
+    return sorted(ids)
+
+
+def _retype(tx, agg_id: str, old: str, new: str) -> int:
+    """enum 이름이 바뀌면 그 enum 을 타입으로 쓰는 속성(같은 Aggregate · 그 Command · 그 Event)도."""
+    if not old or not new or old == new:
+        return 0
+    ids = [r["id"] for r in tx.run(
+        "MATCH (q:Property) WHERE q.parentId IN $ids AND q.type = $old RETURN q.id AS id", ids=_agg_family(tx, agg_id), old=old)]
+    for pid in ids:
+        tx.run("MATCH (q:Property {id: $id}) SET q.type = $new", id=pid, new=new)
+    return len(ids)
+
+
+def _embedded_work(body: EmbeddedBody, uid: str, chosen: StandardItem | None, source: str | None):
+    from api.features.standard_items.embedded import EMBED_KEYS, find_embedded, loads
+
+    def work(tx):
+        rec = tx.run("MATCH (a:Aggregate {id: $id}) RETURN a.enumerations AS e, a.valueObjects AS v",
+                     id=body.aggregateId).single()
+        if rec is None:
+            raise HTTPException(status_code=404, detail="Aggregate 를 찾지 못했습니다.")
+        enums, vos = loads(rec["e"]), loads(rec["v"])
+        target, group = find_embedded(enums, vos, body.kind, body.enumName, body.voName, body.fieldName)
+        if target is None:
+            raise HTTPException(status_code=404, detail="그 enum · VO 필드를 찾지 못했습니다.")
+        old_name = target.get("name")
+        retyped = 0
+        gwt = 0
+        if chosen is not None:   # 확정
+            prev = {k: target.get(k) for k in EMBED_KEYS}
+            prev.update(name=old_name, displayName=target.get("displayName"))
+            at = now_iso()
+            target.update({
+                "standardMatch": CONFIRMED, "standardId": chosen.standard_english_id,
+                "standardName": chosen.standard_korean_name, "standardValueType": chosen.value_type,
+                "standardDataLength": chosen.data_length, "standardDecimalLength": chosen.decimal_length,
+                "standardCodeItem": chosen.code_item, "standardScore": None, "standardNote": f"사람이 확정({uid})",
+                "standardSource": source, "standardCheckedAt": at, "standardConfirmedBy": uid,
+                "standardConfirmedAt": at, "standardPrevJson": json.dumps(prev, ensure_ascii=False),
+            })
+            target.setdefault("originalDisplayName", prev["displayName"])
+            if body.applyDisplayName:
+                target["displayName"] = chosen.standard_korean_name
+            new_name = chosen.standard_english_id if rename_enabled() else old_name
+            if new_name and new_name != old_name:
+                if any(d is not target and d.get("name") == new_name for d in group):
+                    raise HTTPException(status_code=409, detail=f"같은 묶음에 이름 `{new_name}` 이 이미 있습니다.")
+                target.setdefault("originalName", old_name)
+                target["name"] = new_name
+                if body.kind == "enum":
+                    retyped = _retype(tx, body.aggregateId, old_name, new_name)
+                gwt = rename_gwt_in_family(tx, _agg_family(tx, body.aggregateId), old_name, new_name,
+                                           nested=(body.kind != "enum"))
+        else:                    # 되돌리기
+            if target.get("standardMatch") != CONFIRMED or not target.get("standardPrevJson"):
+                raise HTTPException(status_code=409, detail="확정한 표준이 아니라 되돌릴 것이 없습니다.")
+            prev = json.loads(target["standardPrevJson"])
+            for k in EMBED_KEYS:
+                if k in prev:
+                    target[k] = prev[k]
+            target["displayName"] = prev.get("displayName")
+            if prev.get("name") and prev["name"] != old_name:
+                target["name"] = prev["name"]
+                if body.kind == "enum":
+                    retyped = _retype(tx, body.aggregateId, old_name, prev["name"])
+                gwt = rename_gwt_in_family(tx, _agg_family(tx, body.aggregateId), old_name, prev["name"],
+                                           nested=(body.kind != "enum"))
+        tx.run("MATCH (a:Aggregate {id: $id}) SET a.enumerations = $e, a.valueObjects = $v, a.updatedAt = datetime()",
+               id=body.aggregateId, e=json.dumps(enums, ensure_ascii=False), v=json.dumps(vos, ensure_ascii=False))
+        return {"aggregateId": body.aggregateId, "enumerations": enums, "valueObjects": vos,
+                "item": target, "retypedProperties": retyped, "gwtUpdated": gwt}
+
+    return work
+
+
+@router.post("/api/standard-items/embedded/apply")
+async def apply_embedded(body: EmbeddedBody, request: Request) -> dict[str, Any]:
+    uid = current_uid(request)
+    provider = _provider_or_404()
+    chosen = await _resolve(provider, body.standardId or "", body.standardName or "")
+    with get_session() as session:
+        out = _in_tx(session, _embedded_work(body, uid, chosen, provider.source))
+    SmartLogger.log("INFO", "Standard item confirmed (embedded)", category="standard_items.apply",
+                    params={"aggregate": body.aggregateId, "kind": body.kind, "standardId": chosen.standard_english_id,
+                            "by": uid, "retyped": out["retypedProperties"]})
+    return out
+
+
+@router.post("/api/standard-items/embedded/revert")
+async def revert_embedded(body: EmbeddedBody, request: Request) -> dict[str, Any]:
+    uid = current_uid(request)
+    _provider_or_404()
+    with get_session() as session:
+        out = _in_tx(session, _embedded_work(body, uid, None, None))
+    SmartLogger.log("INFO", "Standard item reverted (embedded)", category="standard_items.revert",
+                    params={"aggregate": body.aggregateId, "kind": body.kind, "by": uid})
+    return out

@@ -106,6 +106,8 @@ class ValueObjectField(BaseModel):
 
     name: str = Field(..., description="Field name (e.g., 'street', 'city')")
     type: str = Field(..., description="Field type (e.g., 'String', 'int', 'BigDecimal')")
+    # 2026-12-01: 표준항목(데이터 사전) 검색어 — enum · 속성처럼 화면 언어의 이름을 받는다.
+    displayName: Optional[str] = Field(default=None, description="UI label in chosen language (e.g. '우편번호' or 'Zip Code').")
 
 
 class ValueObjectCandidate(BaseModel):

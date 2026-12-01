@@ -730,6 +730,22 @@ async def extract_aggregates_phase(ctx: IngestionWorkflowContext) -> AsyncGenera
                         "user_story_ids": getattr(agg, "user_story_ids", []) or [],
                     }
                 )
+            # 표준항목(2026-12-01) — enum 은 코드 표준, VO 는 필드마다. 공급원이 없으면 그대로.
+            for row in bulk_rows:
+                try:
+                    from api.features.standard_items.annotate import get_standard_provider
+                    from api.features.standard_items.embedded import annotate_embedded
+
+                    if get_standard_provider() is not None and (row.get("enumerations") or row.get("value_objects")):
+                        row["enumerations"], row["value_objects"] = await annotate_embedded(
+                            row.get("enumerations"), row.get("value_objects"), f"{bc_id}:{row['name']}"
+                        )
+                except Exception as exc:  # noqa: BLE001 — 표준은 덤이다. 실패해도 Aggregate 는 만든다
+                    SmartLogger.log(
+                        "WARNING", "Standard items for enum/VO failed — left as is",
+                        category="ingestion.standard_items.embedded",
+                        params={"session_id": ctx.session.id, "aggregate": row.get("name"), "error": str(exc)[:300]},
+                    )
             from api.features.ingestion.suspend_gate import session_call_slot
             try:
                 async with session_call_slot(ctx.session):
