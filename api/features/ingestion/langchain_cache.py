@@ -18,6 +18,38 @@ _cache_enabled = False
 _default_applied = False
 
 
+def _safe_sqlite_cache(path: str):
+    """캐시 읽기·쓰기 실패가 **생성을 멈추지 않게** 감싼 SQLiteCache.
+
+    같은 프롬프트가 동시에 두 번 돌면(같은 문서를 두 사람이 동시에 생성 · 한 실행 안의 같은 조각)
+    둘 다 캐시에 없다고 보고 LLM 을 부른 뒤 **같은 키를 두 번 INSERT** 한다 → UNIQUE 위반
+    (IntegrityError)이 `llm.invoke` 밖으로 터져 워크플로 전체가 오류로 끝났다(2026-12-03 동시 실행
+    시험에서 재현). 동시 쓰기의 `database is locked` 도 같다. 캐시는 빠르게 하려는 것이지 결과가
+    아니므로, 실패는 경고만 남기고 지나간다(읽기 실패 = 캐시에 없음).
+    """
+    from langchain_community.cache import SQLiteCache
+
+    class SafeSQLiteCache(SQLiteCache):
+        def lookup(self, prompt, llm_string):
+            try:
+                return super().lookup(prompt, llm_string)
+            except Exception as exc:  # noqa: BLE001
+                SmartLogger.log("WARNING", "LLM 캐시 읽기 실패 — 캐시 없이 진행",
+                                category="ingestion.cache.lookup_failed",
+                                params={"error_type": type(exc).__name__})
+                return None
+
+        def update(self, prompt, llm_string, return_val):
+            try:
+                super().update(prompt, llm_string, return_val)
+            except Exception as exc:  # noqa: BLE001
+                SmartLogger.log("WARNING", "LLM 캐시 쓰기 실패 — 결과는 그대로 쓴다(동시 같은 프롬프트 등)",
+                                category="ingestion.cache.update_failed",
+                                params={"error_type": type(exc).__name__})
+
+    return SafeSQLiteCache(database_path=path)
+
+
 def enable_langchain_cache() -> bool:
     """Enable LangChain SQLite cache for faster repeated LLM calls."""
     global _cache_enabled
@@ -25,7 +57,7 @@ def enable_langchain_cache() -> bool:
         return True
 
     try:
-        from langchain_community.cache import SQLiteCache
+        from langchain_community.cache import SQLiteCache  # noqa: F401 — 있는지만 본다
         from langchain_core.globals import set_llm_cache
     except Exception:
         # Optional dependency; fail gracefully
@@ -36,7 +68,7 @@ def enable_langchain_cache() -> bool:
         cache_dir = Path(__file__).resolve().parent / ".cache"
         cache_dir.mkdir(exist_ok=True)
         cache_file = cache_dir / "langchain_cache.db"
-        set_llm_cache(SQLiteCache(database_path=str(cache_file)))
+        set_llm_cache(_safe_sqlite_cache(str(cache_file)))
         _cache_enabled = True
         return True
     except Exception:
