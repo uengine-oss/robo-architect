@@ -1039,6 +1039,7 @@ function toggleChatPanel() {
 
 function startResizeChat(e) {
   isResizingChat.value = true
+  e?.preventDefault()
   document.addEventListener('mousemove', onResizeChat)
   document.addEventListener('mouseup', stopResizeChat)
 }
@@ -1273,8 +1274,10 @@ function startResizeInspector(e) {
 
 function onResizeInspector(e) {
   if (!isResizingInspector.value) return
-  const next = Math.round(e.clientX - window.innerWidth + inspectorPanelWidth.value)
-  inspectorPanelWidth.value = Math.max(300, Math.min(600, next))
+  // 오른쪽 패널 — 화면 오른쪽 끝에서 마우스까지가 너비다(채팅 패널 · 설계 탭과 같은 식).
+  // 예전 식(clientX − innerWidth + 지금 너비)은 늘 최소값에 붙어 끌어도 움직이지 않았다(2026-12-03).
+  const next = Math.round(window.innerWidth - e.clientX)
+  inspectorPanelWidth.value = Math.max(300, Math.min(window.innerWidth - 100, next))
   try {
     localStorage.setItem('aggregate_viewer_inspector_width', String(inspectorPanelWidth.value))
   } catch {}
@@ -1290,8 +1293,9 @@ function stopResizeInspector() {
 onMounted(() => {
   try {
     const saved = localStorage.getItem('aggregate_viewer_inspector_width')
-    if (saved) {
-      inspectorPanelWidth.value = parseInt(saved, 10)
+    const n = parseInt(saved || '', 10)
+    if (n >= 300) {
+      inspectorPanelWidth.value = Math.min(n, window.innerWidth - 100)
     }
   } catch {}
 })
@@ -1505,7 +1509,7 @@ const canvasPatternColor = computed(() => {
       <!-- Resizer (between canvas and right-side panel) -->
       <div
         class="aggregate-chat-panel-resizer"
-        @mousedown="panelMode === 'chat' ? startResizeChat() : startResizeInspector($event)"
+        @mousedown="panelMode === 'chat' ? startResizeChat($event) : startResizeInspector($event)"
         title="드래그하여 패널 너비 조절"
       ></div>
     </div>
@@ -1763,10 +1767,17 @@ const canvasPatternColor = computed(() => {
 
 .aggregate-chat-panel-resizer {
   width: 6px;
+  /* 부모 줄이 align-items: center 라 높이가 0 이 되어 잡을 수 없었다(2026-12-03) — 위아래로 꽉 채운다 */
+  align-self: stretch;
   cursor: col-resize;
   background: transparent;
   position: relative;
   flex-shrink: 0;
+  transition: background 0.2s ease;
+}
+
+.aggregate-chat-panel-resizer:hover {
+  background: rgba(34, 139, 230, 0.3);
 }
 
 .aggregate-right-panel-toggle:hover {
