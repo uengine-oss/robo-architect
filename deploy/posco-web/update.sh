@@ -58,11 +58,14 @@ ASSET=${2:-images.tar}
 # load 로 같은 태그(:delivery)를 덮은 장 — podman 은 그 컨테이너를 스스로 안 바꾼다. CI 가 main 에서 굽는 넷.
 # (일곱 장은 태그만 옮긴 납품판이라 내용이 안 바뀐다 · authority 는 2026-11-19 부터 CI 가 굽는다)
 # parser 도 2026-11-23 부터 저장소 main 에서 굽는다(업로드 한도) — 같은 태그로 덮이므로 강제 목록에 든다.
+# 2026-12-03 취약점 조치부터 AGE 판 열한 장이 모두 같은 태그(:age)로 덮인다 — graph-db · graph-bolt 와
+# 꾸러미 올림 한 겹을 얹은 넷(catalog · fabric · gateway · wireframe)도 강제 목록에 든다.
 case $ROLE in
-  db) ALL_FORCE="authority" ;   NOIMG_FORCE="" ;;
-  ap) ALL_FORCE="architect-api analyzer parser web" ; NOIMG_FORCE="web" ;;
-  *)  ALL_FORCE="architect-api analyzer authority parser web" ; NOIMG_FORCE="web" ;;
+  db) ALL_FORCE="graph-db authority" ;   NOIMG_FORCE="" ;;
+  ap) ALL_FORCE="architect-api analyzer parser web graph-bolt catalog fabric gateway wireframe" ; NOIMG_FORCE="web" ;;
+  *)  ALL_FORCE="architect-api analyzer authority parser web graph-db graph-bolt catalog fabric gateway wireframe" ; NOIMG_FORCE="web" ;;
 esac
+recreate_flag() { [[ " $FORCE " == *" $1 "* ]] && echo --force-recreate; }
 if [[ $TAG == --no-images ]]; then FORCE=${FORCE-$NOIMG_FORCE}; else FORCE=${FORCE:-$ALL_FORCE}; fi
 
 health() {  # podman 판마다 필드 이름이 다르다
@@ -145,7 +148,7 @@ echo "[5] 바꿔 띄우기 ($ROLE)"
 # authority-init 이 빈 DB 에 붙다 멈춘다. 아래 첫 장은 --no-deps 라, 처음 설치하는 서버에서 데이터 장이
 # 끝내 안 만들어지지 않도록 여기서 먼저 만든다(2026-11-27 포스코망 DB: "failed to resolve host graph-db").
 if [[ $ROLE != ap ]]; then
-  "${DC[@]}" up -d --no-deps --pull never graph-db
+  "${DC[@]}" up -d $(recreate_flag graph-db) --no-deps --pull never graph-db
   printf '  graph-db 기다림'
   for _ in $(seq 1 60); do
     s=$(health "$PROJ-graph-db-1"); [[ $s == healthy ]] && break
@@ -159,7 +162,7 @@ if [[ $ROLE != ap ]]; then
 fi
 # Bolt 게이트웨이(graph-bolt) — 통합 · AP 에 있다(분리 판에서는 AP 쪽). 첫 장 architect-api 가 --no-deps 라
 # 처음 설치하는 서버에서도 먼저 만들어 둔다. 이미 떠 있고 설정이 같으면 compose 가 그대로 둔다.
-[[ $ROLE == db ]] || "${DC[@]}" up -d --no-deps --pull never graph-bolt
+[[ $ROLE == db ]] || "${DC[@]}" up -d $(recreate_flag graph-bolt) --no-deps --pull never graph-bolt
 # 먼저 띄워 기다릴 장 — 통합 · AP 는 architect-api, DB 는 authority
 first=architect-api; [[ $ROLE == db ]] && first=authority
 if [[ " $FORCE " == *" $first "* ]]; then
@@ -177,7 +180,7 @@ echo " → $s"
   [[ $ROLE == ap ]] && echo "  분할 AP 면 DB 서버를 먼저 올렸는지 · DB 서버 방화벽이 이 AP 를 들이는지 본다" >&2
   exit 1; }
 "${DC[@]}" up -d --pull never                                          # 설정이 바뀐 나머지
-rest=" $FORCE "; rest=${rest// $first / }
+rest=" $FORCE "; for s in $first graph-db graph-bolt; do rest=${rest// $s / }; done
 [[ -z ${rest// /} ]] || "${DC[@]}" up -d --force-recreate --no-deps --pull never $rest
 
 echo "[6] 상태"

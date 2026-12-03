@@ -9,7 +9,12 @@
 # 모듈 열세 개, Supabase 역할 열두 개, 3GB — 가 쓰이지 않고 SBOM · 취약점 심사에만 잡힌다.
 # AGE 빌드 · 첫 실행 SQL 은 `age-supabase/`(builder/compile-age.sh · sql/99999999999999_age.sql)
 # 를 그대로 옮겼다: 같은 AGE 커밋, 같은 `graph` DB(LC_COLLATE C), 같은 DROP 막이.
-ARG PG_TAG=15.20-bookworm
+#
+# 취약점(2026-12-03 · 12-01 측정 치명 4 · 고위험 30+18): 기반을 Debian 13(trixie)으로 올리고 꾸러미를 올린다.
+# PG 는 15 그대로라 데이터 판은 같다. 데이터는 DB `graph`(정렬 C)에 있어 glibc 가 바뀌어도 인덱스 순서가 같다.
+# 공식 이미지의 gosu(옛 Go 로 빌드됨)는 root 로 떴을 때 권한을 내리는 데만 쓴다 → `USER postgres` 로
+# 띄우고 지운다(entrypoint 는 root 가 아니면 gosu 를 부르지 않는다). compose 에 user: 를 두지 않는다.
+ARG PG_TAG=15.20-trixie
 
 FROM postgres:${PG_TAG} AS build
 ARG AGE_REF=PG15/v1.8.0-rc0
@@ -40,3 +45,9 @@ COPY --from=build /stage/BUILDINFO /usr/share/postgresql/age-BUILDINFO
 # initdb 가 이 견본을 새 볼륨의 postgresql.conf 로 복사한다 — compose 가 command 를 바꿔도 AGE 가 올라온다
 RUN echo "shared_preload_libraries = 'age'" >> "/usr/share/postgresql/postgresql.conf.sample"
 COPY 10-age.sql /docker-entrypoint-initdb.d/10-age.sql
+RUN set -eux; \
+    apt-get update -qq; \
+    apt-get upgrade -y -qq --no-install-recommends >/dev/null; \
+    rm -rf /var/lib/apt/lists/*; \
+    rm -f /usr/local/bin/gosu
+USER postgres

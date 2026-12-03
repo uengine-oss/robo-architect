@@ -16,10 +16,11 @@ param(
   [Parameter(Mandatory)][string]$Tag,
   # 열한 장 전부 :delivery (2026-11-19 밤부터 — compose 가 열한 장 모두 :delivery 를 본다)
   # AGE 판(2026-12-01): 이 가지에서 구운 여섯은 :age(포스코 지금 판 :delivery 와 섞이지 않게), 나머지 다섯은 :delivery 그대로
+  # 2026-12-03 취약점: catalog · fabric · gateway · wireframe 도 꾸러미 올림 한 겹(deploy/patch-apt)을 얹어 :age — parser 만 :delivery
   [string[]]$Images = @('robo-posco-web:age', 'robo-posco-architect-api:age', 'robo-posco-analyzer:age',
                         'robo-posco-authority:age', 'robo-posco-graph-age:age', 'robo-posco-graph-bolt-age:age',
-                        'robo-posco-fabric:delivery', 'robo-posco-catalog:delivery', 'robo-posco-parser:delivery',
-                        'robo-posco-gateway:delivery', 'robo-posco-wireframe:delivery'),
+                        'robo-posco-fabric:age', 'robo-posco-catalog:age', 'robo-posco-parser:delivery',
+                        'robo-posco-gateway:age', 'robo-posco-wireframe:age'),
   [string]$Asset = 'images.tar',
   [string]$Repo = 'uengine-oss/robo-architect',
   [switch]$DryRun

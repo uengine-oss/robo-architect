@@ -198,7 +198,7 @@ services:
       start_period: 10s
 
   fabric:
-    image: ghcr.io/uengine-oss/robo-posco-fabric:delivery
+    image: ghcr.io/uengine-oss/robo-posco-fabric:age
     restart: unless-stopped
     labels: *labels
     environment:
@@ -220,7 +220,7 @@ services:
       start_period: 10s
 
   catalog:
-    image: ghcr.io/uengine-oss/robo-posco-catalog:delivery
+    image: ghcr.io/uengine-oss/robo-posco-catalog:age
     restart: unless-stopped
     labels: *labels
     environment:
@@ -392,7 +392,7 @@ services:
       start_period: 30s
 
   gateway:
-    image: ghcr.io/uengine-oss/robo-posco-gateway:delivery
+    image: ghcr.io/uengine-oss/robo-posco-gateway:age
     restart: unless-stopped
     labels: *labels
     mem_limit: ${ROBO_MEM_GATEWAY:-0}
@@ -422,7 +422,7 @@ services:
       start_period: 15s
 
   wireframe:
-    image: ghcr.io/uengine-oss/robo-posco-wireframe:delivery
+    image: ghcr.io/uengine-oss/robo-posco-wireframe:age
     restart: unless-stopped
     labels: *labels
     environment:
