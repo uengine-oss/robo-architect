@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted, watch, markRaw, nextTick } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, watch, markRaw, nextTick } from 'vue'
 import { VueFlow, useVueFlow, MarkerType } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
 import { Controls } from '@vue-flow/controls'
@@ -38,6 +38,24 @@ const panelMode = ref('chat')
 // 접었다 펼칠 때 돌아갈 패널 — 접기 전에 보던 것(채팅 · inspector)
 const lastPanelMode = ref('chat')
 watch(panelMode, (m) => { if (m !== 'none') lastPanelMode.value = m })
+// 접기 버튼을 열린 패널의 **제목 줄 높이**에 맞춰 가운데에 둔다 — 채팅 37px · inspector 65px 처럼
+// 패널마다 달라서 고정 40px 이면 inspector 에서 위로 붙어 보였다(2026-12-03).
+const sidePanelEl = ref(null)
+const panelHeaderHeight = ref(40)
+let headerObserver = null
+function watchPanelHeader() {
+  headerObserver?.disconnect()
+  headerObserver = null
+  const h = sidePanelEl.value?.querySelector('.inspector-header, .chat-panel__header, header')
+  if (!h) return
+  const apply = () => { panelHeaderHeight.value = Math.max(28, Math.round(h.getBoundingClientRect().height)) }
+  apply()
+  if (typeof ResizeObserver !== 'undefined') {
+    headerObserver = new ResizeObserver(apply)
+    headerObserver.observe(h)
+  }
+}
+onBeforeUnmount(() => headerObserver?.disconnect())
 const chatPanelWidth = ref(360)
 const isResizingChat = ref(false)
 const inspectorPanelWidth = ref(400)
@@ -47,6 +65,10 @@ const isResizingInspector = ref(false)
 const inspectingAggregateId = ref(null)
 const inspectingEnumIndex = ref(null)
 const inspectingVoIndex = ref(null)
+// 패널이 바뀌면(채팅 ↔ inspector · 다른 요소) 제목 줄이 새로 그려진다 — 다시 붙는다
+watch([panelMode, inspectingAggregateId, inspectingEnumIndex, inspectingVoIndex],
+  () => nextTick(watchPanelHeader), { flush: 'post' })
+onMounted(() => nextTick(watchPanelHeader))
 
 // Watch for data changes and update layout (handled in nodes watch below)
 
@@ -1521,10 +1543,11 @@ const canvasPatternColor = computed(() => {
     </div>
 
     <!-- Right-side Panel Wrapper -->
-    <div v-if="panelMode !== 'none'" class="aggregate-side-panel-wrapper" :style="{ width: (panelMode === 'chat' ? chatPanelWidth : inspectorPanelWidth) + 'px' }">
+    <div v-if="panelMode !== 'none'" ref="sidePanelEl" class="aggregate-side-panel-wrapper" :style="{ width: (panelMode === 'chat' ? chatPanelWidth : inspectorPanelWidth) + 'px' }">
       <div class="aggregate-right-panel-toggle-slot">
         <button
           class="aggregate-right-panel-toggle"
+          :style="{ height: panelHeaderHeight + 'px' }"
           @click="panelMode = 'none'"
           :title="'패널 접기'"
         >
