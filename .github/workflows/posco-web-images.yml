@@ -219,6 +219,12 @@ jobs:
           ref: ${{ env.OG_REF }}
           path: ontological-db
           fetch-depth: 0
+      # 굽는 Dockerfile 은 이 저장소의 deploy/bolt-age 에 있다(apk upgrade 를 더한 판)
+      - uses: actions/checkout@v4
+        with:
+          path: self
+          persist-credentials: false
+          sparse-checkout: deploy/bolt-age
       - name: bolt/ 컴파일(정적 musl)
         run: |
           docker run --rm -v "$PWD/ontological-db:/src:ro" -v "$PWD/target:/target" -e CARGO_TARGET_DIR=/target \
@@ -236,7 +242,7 @@ jobs:
         with:
           context: ctx
           # 그 저장소의 Dockerfile 을 옮기고 기반 올림 · apk upgrade 를 더한 우리 판(2026-12-03 취약점)
-          file: deploy/bolt-age/Dockerfile
+          file: self/deploy/bolt-age/Dockerfile
           build-args: |
             REVISION=${{ env.OG_REF }}
           push: true
