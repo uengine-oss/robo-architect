@@ -70,7 +70,9 @@ record() {  # $1 = 폴더 — podman 이 지금 보는 것을 적는다
   while read -r v; do
     [ -n "$v" ] || continue
     mp=$(podman volume inspect --format '{{.Mountpoint}}' "$v")
-    printf '%s %s %s\n' "$v" "$(du -sb "$mp" 2>/dev/null | cut -f1)" "$mp" >> "$d/volume-sizes.txt"
+    # 일반 파일의 크기 합 · 개수만 센다. `du -sb` 는 폴더 자체 크기까지 세서 파일시스템이 바뀌면
+    # 내용이 같아도 값이 달라졌다 — 12-02 DX망에서 정상 이동이 5단계 대조에서 멈췄다.
+    printf '%s %s %s\n' "$v" "$(find "$mp" -xdev -type f -printf '%s\n' 2>/dev/null | awk '{s+=$1; n++} END {printf "%d bytes %d files", s, n}')" "$mp" >> "$d/volume-sizes.txt"
   done < "$d/volumes.txt"
 }
 

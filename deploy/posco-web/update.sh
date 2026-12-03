@@ -74,6 +74,46 @@ health() {  # podman 판마다 필드 이름이 다르다
 }
 
 OFFLINE=${OFFLINE:-}
+# [0] 가지 점검 — 이 스크립트는 AGE 판(next/age-release)의 것이다. main 은 아직 Ontological 판이라
+# 분할 파일 모양이 다르다(main: graph-bolt 가 DB 쪽 · AGE: graph-bolt 가 AP 쪽 + graph-init).
+# 다른 가지에서 AGE 묶음을 띄우면 [4] 이미지 대조까지 지나간 뒤 엉뚱한 장이 뜬다 — 처음에 멈춘다.
+# 일부러 다른 가지에서 돌릴 때만 EXPECT_BRANCH= 로 끈다.
+EXPECT_BRANCH=${EXPECT_BRANCH-next/age-release}
+echo "[0] 점검 — 역할 $ROLE"
+cur=$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo '?')
+echo "  가지 $cur"
+if [[ -n $EXPECT_BRANCH && $cur != "$EXPECT_BRANCH" && $cur != '?' ]]; then
+  echo "X 가지가 $cur — 이 판은 $EXPECT_BRANCH 에서 돌린다. 옮기고 다시:" >&2
+  echo "    git remote set-branches --add origin $EXPECT_BRANCH" >&2
+  echo "    git fetch origin $EXPECT_BRANCH && git checkout -B $EXPECT_BRANCH origin/$EXPECT_BRANCH" >&2
+  echo "  (.env 는 git 이 다루지 않아 그대로 남는다)" >&2
+  exit 1
+fi
+# 손댄 추적 파일이 있으면 pull 이 멈추거나 손 고침이 덮일 수 있다 — 무엇인지 먼저 보인다(.env 는 추적 밖)
+dirty=$(git status --porcelain --untracked-files=no 2>/dev/null || true)
+[[ -z $dirty ]] || { echo "  ! 손댄 파일 — pull 이 이것 때문에 멈추면 git stash 뒤 다시:"; echo "$dirty" | sed 's/^/      /'; }
+
+# 역할마다 compose 에 꼭 있어야 할 장 / 있으면 안 되는 장 — [1] 로 파일이 바뀐 뒤, 받기 전에 본다
+check_services() {
+  local need deny svcs miss=""
+  case $ROLE in
+    db) need="graph-db graph-init authority authority-init"; deny="graph-bolt architect-api" ;;
+    ap) need="graph-bolt architect-api web";                 deny="graph-db authority" ;;
+    *)  need="graph-db graph-init graph-bolt authority architect-api web"; deny="" ;;
+  esac
+  # 모양만 본다 — 값(.env) 오류는 [4] 의 config --images 가 잡는다
+  svcs=" $("${DC[@]}" config --services --no-interpolate 2>/dev/null | tr '\n' ' ') "
+  [[ -n ${svcs// /} ]] || { echo "X compose 파일을 못 읽었다:" >&2; "${DC[@]}" config --services --no-interpolate 2>&1 | tail -3 >&2; exit 1; }
+  for s in $need; do [[ $svcs == *" $s "* ]] || miss+=" $s(없음)"; done
+  for s in $deny; do [[ $svcs != *" $s "* ]] || miss+=" $s(있으면 안 됨)"; done
+  if [[ -n $miss ]]; then
+    echo "X 역할 $ROLE 의 compose 모양이 AGE 판과 다르다:$miss" >&2
+    echo "  가지($cur) · 역할 인자(split.db / split.ap) · 손댄 yml 을 본다 — 받기 전에 멈춘다" >&2
+    exit 1
+  fi
+  echo "  compose 모양 O ($(wc -w <<<"$svcs")장)"
+}
+
 echo "[1] git pull"
 if [[ -n $OFFLINE ]]; then
   echo "  OFFLINE — 건너뛴다(옮겨 온 폴더를 그대로 쓴다)"
@@ -91,6 +131,7 @@ fi
 git pull --ff-only
 git log -1 --oneline
 fi
+check_services
 
 if [[ $TAG != --no-images ]]; then
   echo "[2] 받기 — $TAG/$ASSET"
