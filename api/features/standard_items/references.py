@@ -18,7 +18,7 @@ import json
 from typing import Any
 
 from api.features.standard_items.embedded import EMBED_KEYS, loads
-from api.features.standard_items.matching import STD_FIELDS
+from api.features.standard_items.matching import STD_FIELDS, retyped_for
 
 FOLLOW = "reference"   # standardConfirmedBy — 부모를 따라 붙은 표준
 _KEY_COLS = ", ".join(f"p.{f} AS {f}" for f in STD_FIELDS)
@@ -118,11 +118,17 @@ def sync_reference_vos(tx, parent_ids: list[str] | None = None) -> int:
                 for k in STD_FIELDS:
                     if key.get(k) is not None:
                         f[k] = key[k]
+                nt = retyped_for(f.get("type"), key.get("standardValueType"), key.get("standardDecimalLength"))
+                if nt:
+                    f.setdefault("originalType", f.get("type"))
+                    f["type"] = nt
                 f["standardConfirmedBy"] = FOLLOW
                 f["standardNote"] = f"참조 — {parent['name']}.{key['name']} 를 따른다"
             elif f.get("standardConfirmedBy") == FOLLOW:   # 부모 표준이 되돌려졌다 — 따라 붙인 것을 걷는다
                 f["name"] = f.get("originalName") or old_name
                 f["displayName"] = f.get("originalDisplayName") or f.get("displayName")
+                if f.get("originalType"):
+                    f["type"] = f.pop("originalType")
                 for k in EMBED_KEYS:
                     if k not in ("originalName", "originalDisplayName"):
                         f.pop(k, None)

@@ -72,8 +72,8 @@ class _Graph:
         self.rollbacks = 0
 
     def _cols(self, p):
-        out = {k: p.get(k) for k in ("id", "name", "displayName", "parentType", "parentId", "originalDisplayName",
-                                     "originalName")}
+        out = {k: p.get(k) for k in ("id", "name", "displayName", "type", "parentType", "parentId",
+                                     "originalDisplayName", "originalName")}
         out.update({k: p.get(k) for k in ALL})
         out["prev"] = p.get("standardPrevJson")
         return out
@@ -106,6 +106,9 @@ class _Graph:
             return _Res([{"id": g, "tc": v["testCases"]} for g, v in self.gwt.items() if kw["pid"] in v["refs"]])
         if q.startswith("MATCH (g:GWT {id: $id}) SET g.testCases"):
             self.gwt[kw["id"]]["testCases"] = kw["tc"]
+            return _Res([])
+        if q.startswith("MATCH (p:Property {id: $id}) SET p.type = $t"):   # 표준 값유형 → 타입(12-03)
+            P[kw["id"]]["type"] = kw["t"]
             return _Res([])
         if " SET " in q:
             if kw["id"] == self.fail_on:
@@ -241,6 +244,19 @@ def test_apply_confirms_and_renames_then_revert(client):
     assert p["standardMatch"] == "suggested" and p["displayName"] == "주문일" and p["standardPrevJson"] is None
     assert p["name"] == "orderDate"
     assert client.post("/api/standard-items/revert", json={"propertyId": "P1"}).status_code == 409
+
+
+def test_apply_retypes_scalar_and_revert_restores(client):
+    # 2026-12-03 단순 매핑 — 주문일자(VARCHAR) 로 확정하면 LocalDate 였던 타입이 String, 되돌리면 LocalDate
+    client.graph.props["P1"]["type"] = "LocalDate"
+    client.graph.props["P5"]["type"] = "CustomerId"          # 값 타입이 아니면(VO 등) 건드리지 않는다
+    r = _apply(client)
+    assert r.status_code == 200, r.text
+    assert client.graph.props["P1"]["type"] == "String"
+    assert r.json()["property"]["type"] == "String"
+    assert json.loads(client.graph.props["P1"]["standardPrevJson"])["type"] == "LocalDate"
+    assert client.post("/api/standard-items/revert", json={"propertyId": "P1"}).status_code == 200
+    assert client.graph.props["P1"]["type"] == "LocalDate"
 
 
 def test_apply_keeps_display_name_when_asked(client):

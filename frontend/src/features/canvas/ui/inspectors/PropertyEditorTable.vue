@@ -211,7 +211,7 @@ function patchCanvasProperty(parentId, prop) {
   const list = Array.isArray(node?.data?.properties) ? node.data.properties : null
   if (!list || !list.some(p => p?.id === prop.id)) return
   canvasStore.patchNodeData(parentId, {
-    properties: list.map(p => (p?.id === prop.id ? { ...p, ...pickStd(prop), displayName: prop.displayName ?? p.displayName, name: prop.name || p.name } : p))
+    properties: list.map(p => (p?.id === prop.id ? { ...p, ...pickStd(prop), displayName: prop.displayName ?? p.displayName, name: prop.name || p.name, type: prop.type || p.type } : p))
   })
 }
 function onStdAppliedEmbedded(payload) {
@@ -264,13 +264,14 @@ function onStdApplied(payload) {
     r.std = next
     if (prop.displayName != null) r.displayName = String(prop.displayName)
     if (prop.name) r.name = String(prop.name)
+    if (prop.type) r.type = String(prop.type)   // 표준 값유형으로 바뀐 타입(2026-12-03)
   }
   // 캔버스 노드의 속성 목록도 같이 — 노드 라벨 · 다른 패널이 새 표시 이름을 보게
   patchCanvasProperty(props.node?.id, prop)
   for (const other of payload?.propagated || []) {
     for (const list of [state.rows, state.initial]) {   // 같은 요소 안에서 같이 바뀐 행
       const r = (list || []).find(x => x.id === other.id)
-      if (r) { r.std = pickStd(other); if (other.displayName != null) r.displayName = String(other.displayName); if (other.name) r.name = String(other.name) }
+      if (r) { r.std = pickStd(other); if (other.displayName != null) r.displayName = String(other.displayName); if (other.name) r.name = String(other.name); if (other.type) r.type = String(other.type) }
     }
     patchCanvasProperty(other.parentId, other)
   }

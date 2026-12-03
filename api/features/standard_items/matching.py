@@ -217,6 +217,48 @@ def auto_confirm_enabled() -> bool:
     return (os.getenv("ROBO_STANDARD_AUTO_CONFIRM") or "1").strip().lower() not in ("0", "false", "off", "no")
 
 
+def retype_enabled() -> bool:
+    """확정하면 속성 타입도 표준 값유형으로 바꿀까(2026-12-03 사용자: 단순 매핑). 끄려면 0."""
+    return (os.getenv("ROBO_STANDARD_RETYPE") or "1").strip().lower() not in ("0", "false", "off", "no")
+
+
+# 표준 값유형으로 바꿔도 되는 지금 타입 — 기본 값 타입만. enum · VO · List<X> · UUID · Boolean 은 그대로 둔다.
+_SCALAR_TYPES = frozenset({
+    "string", "integer", "int", "long", "double", "float", "bigdecimal", "decimal", "number",
+    "date", "localdate", "localdatetime", "datetime", "timestamp",
+})
+_CHAR_TYPES = frozenset({"VARCHAR", "VARCHAR2", "CHAR", "NVARCHAR", "NVARCHAR2", "NCHAR", "CLOB"})
+_NUM_TYPES = frozenset({"NUMBER", "NUMERIC", "DECIMAL", "INTEGER", "INT"})
+
+
+def standard_java_type(value_type: str | None, decimal_length: Any = None) -> str | None:
+    """표준 값유형 → 타입(2026-12-03 사용자: 단순 매핑) — VARCHAR · CHAR → String · NUMBER → 소수가 있으면
+    BigDecimal, 없으면 Long · DATE → LocalDate. 모르는 값유형이면 None(타입을 안 바꾼다)."""
+    vt = str(value_type or "").strip().upper()
+    if vt in _CHAR_TYPES:
+        return "String"
+    if vt in _NUM_TYPES:
+        try:
+            dec = int(decimal_length or 0)
+        except (TypeError, ValueError):
+            dec = 0
+        return "BigDecimal" if dec > 0 else "Long"
+    if vt == "DATE":
+        return "LocalDate"
+    return None
+
+
+def retyped_for(cur_type: Any, value_type: str | None, decimal_length: Any = None) -> str | None:
+    """확정할 때 바꿀 새 타입 — 바꾸지 않으면 None(기본 값 타입이 아니거나 · 매핑이 없거나 · 이미 같다)."""
+    if not retype_enabled():
+        return None
+    cur = str(cur_type or "").strip()
+    new = standard_java_type(value_type, decimal_length)
+    if not new or cur.lower() not in _SCALAR_TYPES or cur == new:
+        return None
+    return new
+
+
 def rename_enabled() -> bool:
     """확정하면 영문 name 을 표준 ID 로 바꿀까(2026-11-30 저녁 사용자: ID 그대로). 끄려면 0."""
     return (os.getenv("ROBO_STANDARD_RENAME") or "1").strip().lower() not in ("0", "false", "off", "no")
@@ -256,8 +298,11 @@ def confirmed_fields(
     prev = {k: fields.get(k) for k in STD_FIELDS}
     prev["displayName"] = original_display
     prev["name"] = fields.get("name")
+    prev["type"] = fields.get("type")
+    new_type = retyped_for(fields.get("type"), item.value_type, item.decimal_length)
     return {
         **fields,
+        **({"type": new_type} if new_type else {}),
         "standardMatch": CONFIRMED,
         "standardId": item.standard_english_id,
         "standardName": item.standard_korean_name,

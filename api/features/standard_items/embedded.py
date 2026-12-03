@@ -82,6 +82,8 @@ async def annotate_embedded(enums: list[Any] | None, vos: list[Any] | None, owne
         if r.get("standardMatch") == "confirmed":
             target["originalDisplayName"] = target.get("originalDisplayName") or target.get("displayName") or target.get("name")
             target["displayName"] = r.get("displayName")
+            if kind != "enum" and r.get("type") and r.get("type") != target.get("type"):
+                target["type"] = r["type"]   # VO 필드 타입도 표준 값유형으로(2026-12-03)
             if r.get("originalName"):
                 target["originalName"] = r["originalName"]
                 target["name"] = r["name"]

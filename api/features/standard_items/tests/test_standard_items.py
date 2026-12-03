@@ -199,6 +199,39 @@ def test_auto_confirm_only_at_or_above_min_score(monkeypatch):
     assert suggest_min_score() == 0.5
 
 
+def test_standard_java_type_simple_mapping(monkeypatch):
+    # 2026-12-03 사용자: 단순 매핑 — VARCHAR · CHAR → String · NUMBER → 소수 있으면 BigDecimal, 없으면 Long · DATE → LocalDate
+    from api.features.standard_items.matching import retyped_for, standard_java_type
+
+    monkeypatch.delenv("ROBO_STANDARD_RETYPE", raising=False)
+    assert standard_java_type("VARCHAR") == "String" and standard_java_type("char") == "String"
+    assert standard_java_type("NUMBER", 2) == "BigDecimal" and standard_java_type("NUMBER", None) == "Long"
+    assert standard_java_type("NUMBER", "0") == "Long" and standard_java_type("DATE") == "LocalDate"
+    assert standard_java_type("BLOB") is None and standard_java_type(None) is None
+    assert retyped_for("Integer", "NUMBER", 2) == "BigDecimal"
+    assert retyped_for("String", "NUMBER") == "Long"
+    assert retyped_for("String", "VARCHAR") is None                 # 이미 같다
+    for keep in ("OrderStatus", "List<Item>", "Money", "UUID", "Boolean", "", None):
+        assert retyped_for(keep, "VARCHAR") is None, keep            # enum · VO · List · UUID · Boolean 은 그대로
+    monkeypatch.setenv("ROBO_STANDARD_RETYPE", "0")
+    assert retyped_for("String", "NUMBER") is None
+
+
+def test_auto_confirm_retypes_and_keeps_prev_type(fake_url, monkeypatch):
+    import json
+
+    monkeypatch.setenv("ROBO_STANDARD_AUTO_CONFIRM", "1")
+    p = McpDataDictionaryProvider(fake_url, timeout_s=5)
+    rows = [{**_row("주문금액", "orderAmount"), "type": "Integer"}, {**_row("주문번호", "orderNo"), "type": "Long"},
+            {**_row("주문일", "orderDate"), "type": "OrderDate"}]
+    out = _run(annotate_property_rows(rows, p))
+    by = {r.get("originalName") or r["name"]: r for r in out}
+    assert by["orderAmount"]["type"] == "BigDecimal"                 # NUMBER(18,2)
+    assert json.loads(by["orderAmount"]["standardPrevJson"])["type"] == "Integer"
+    assert by["orderNo"]["type"] == "String"                         # VARCHAR
+    assert by["orderDate"]["type"] == "OrderDate"                    # 값 타입이 아니면 그대로
+
+
 def test_below_min_score_stays_candidate_with_original_name(monkeypatch):
     # 기준 아래 1위는 '추천' 이 아니라 '후보' — 이름 · name 은 그대로(설계가 엉뚱한 단어로 바뀌지 않는다)
     from api.features.standard_items.contracts import StandardItem, StandardLookup

@@ -73,7 +73,7 @@ class PropertyOps:
         MERGE (p:Property {parentType: row.parentType, parentId: row.parentId, name: row.name})
         ON CREATE SET p.id = randomUUID(),
                       p.createdAt = datetime()
-        SET p.type = row.type,
+        SET p.type = CASE WHEN p.standardMatch = 'confirmed' THEN p.type ELSE row.type END,
             p.description = coalesce(row.description, ''),
             p.displayName = CASE WHEN p.standardMatch = 'confirmed' THEN p.displayName
                                  ELSE coalesce(row.displayName, row.name) END,
