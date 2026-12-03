@@ -884,10 +884,18 @@ export default class CustomBpmnRenderer extends BaseRenderer {
 
             // Find intersection points with other connections
             const intersections = [];
+            // 선 건너뛰기 반원(2026-12-03 다듬음) — 교차점마다 **한쪽만**(가로 쪽) 솟는다. 같은 작업으로 모이거나
+            // 같은 작업에서 갈라지는 선끼리는 이어진 흐름이라 솟지 않는다. 화살표 앞 · 출발 직후의 교차도 뺀다.
+            // 예전에는 두 선이 모두, 모든 교차에서 솟아 작업 앞에 선이 모이면 울퉁불퉁했다.
+            const curStart = currentWaypoints[0];
+            const curEnd = currentWaypoints[currentWaypoints.length - 1];
             allConnections.forEach((otherConn) => {
                 if (otherConn.id === element.id) return;
                 const otherWaypoints = otherConn.waypoints;
                 if (!otherWaypoints || otherWaypoints.length < 2) return;
+                if (sameEnd(element.target, otherConn.target) || sameEnd(element.source, otherConn.source)) return;
+                const otherStart = otherWaypoints[0];
+                const otherEnd = otherWaypoints[otherWaypoints.length - 1];
 
                 // Check each segment of current connection against each segment of other connection
                 for (let i = 0; i < currentWaypoints.length - 1; i++) {
@@ -898,7 +906,10 @@ export default class CustomBpmnRenderer extends BaseRenderer {
                             otherWaypoints[j],
                             otherWaypoints[j + 1]
                         );
-                        if (intersection) {
+                        if (intersection
+                            && jumpsHere(currentWaypoints[i], currentWaypoints[i + 1],
+                                otherWaypoints[j], otherWaypoints[j + 1], element.id, otherConn.id)
+                            && !nearAny(intersection, [curStart, curEnd, otherStart, otherEnd])) {
                             intersections.push({
                                 point: intersection,
                                 segmentIndex: i
@@ -1214,6 +1225,25 @@ function getLineIntersection(p1, p2, p3, p4) {
         };
     }
     return null;
+}
+
+// 끝점 가까이(출발 직후 · 화살표 앞)의 교차는 반원을 그리지 않는다
+const JUMP_END_CLEARANCE = 30;
+
+function nearAny(p, points) {
+    return points.some((q) => q && Math.hypot(p.x - q.x, p.y - q.y) < JUMP_END_CLEARANCE);
+}
+
+function sameEnd(a, b) {
+    return !!(a && b && a.id && a.id === b.id);
+}
+
+// 한 교차점에서 솟는 쪽은 하나 — 더 가로인 구간이 솟는다. 기울기가 같으면 id 로 한쪽만 고른다.
+function jumpsHere(a1, a2, b1, b2, aId, bId) {
+    const aFlat = Math.abs(a2.y - a1.y) / (Math.abs(a2.x - a1.x) + 1e-6);
+    const bFlat = Math.abs(b2.y - b1.y) / (Math.abs(b2.x - b1.x) + 1e-6);
+    if (Math.abs(aFlat - bFlat) > 1e-3) return aFlat < bFlat;
+    return String(aId) < String(bId);
 }
 
 // Create SVG path with line jumps (arcs) at intersection points
