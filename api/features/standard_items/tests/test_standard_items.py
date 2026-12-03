@@ -199,14 +199,20 @@ def test_auto_confirm_only_at_or_above_min_score(monkeypatch):
     assert suggest_min_score() == 0.5
 
 
-def test_standard_java_type_simple_mapping(monkeypatch):
-    # 2026-12-03 사용자: 단순 매핑 — VARCHAR · CHAR → String · NUMBER → 소수 있으면 BigDecimal, 없으면 Long · DATE → LocalDate
+def test_standard_java_type_precision_mapping(monkeypatch):
+    # 2026-12-03 사용자: 자리수까지 보는 매핑
     from api.features.standard_items.matching import retyped_for, standard_java_type
 
     monkeypatch.delenv("ROBO_STANDARD_RETYPE", raising=False)
     assert standard_java_type("VARCHAR") == "String" and standard_java_type("char") == "String"
-    assert standard_java_type("NUMBER", 2) == "BigDecimal" and standard_java_type("NUMBER", None) == "Long"
-    assert standard_java_type("NUMBER", "0") == "Long" and standard_java_type("DATE") == "LocalDate"
+    assert standard_java_type("NUMBER", 2, 18) == "BigDecimal"
+    assert standard_java_type("NUMBER", 0, 9) == "Integer" and standard_java_type("NUMBER", None, 10) == "Long"
+    assert standard_java_type("NUMBER", "0", 18) == "Long" and standard_java_type("NUMBER", 0, 22) == "BigDecimal"
+    assert standard_java_type("NUMBER") == "Long"                     # 자리수를 모르면 Long
+    assert standard_java_type("DATE", name="주문일자") == "LocalDate"
+    assert standard_java_type("DATE", name="등록일시") == "LocalDateTime"
+    assert standard_java_type("DATE") == "LocalDate"
+    assert retyped_for("String", "NUMBER", 0, 5) == "Integer"
     assert standard_java_type("BLOB") is None and standard_java_type(None) is None
     assert retyped_for("Integer", "NUMBER", 2) == "BigDecimal"
     assert retyped_for("String", "NUMBER") == "Long"
