@@ -101,6 +101,9 @@ COPY templates ./templates
 
 RUN python -c "import api.authority, scripts.accounts_admin"
 
+# uv · uvx 는 설치에만 쓴다 — api 이미지와 같은 까닭으로 지운다(12-01 측정).
+RUN rm -f /usr/local/bin/uv /usr/local/bin/uvx && rm -rf /root/.cache/uv
+
 EXPOSE 59020
 
 HEALTHCHECK --interval=10s --timeout=5s --start-period=10s --retries=12 \

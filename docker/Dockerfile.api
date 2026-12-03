@@ -79,6 +79,10 @@ RUN mkdir -p /workspace && git config --system --add safe.directory '*'
 # 떴는지만이 아니라 **import 가 되는지**를 굽는 자리에서 본다(설치본 굽기와 같은 검사).
 RUN python -c "import api.main"
 
+# uv · uvx 는 설치에만 쓴다 — 실행 중에는 부르지 않는다. 남겨 두면 그 안의 Rust 꾸러미
+# (quinn-proto)가 취약점으로 잡히고, 캐시는 덩치만 키운다(12-01 측정).
+RUN rm -f /usr/local/bin/uv /usr/local/bin/uvx && rm -rf /root/.cache/uv
+
 EXPOSE 8000
 
 HEALTHCHECK --interval=10s --timeout=5s --start-period=30s --retries=18 \
