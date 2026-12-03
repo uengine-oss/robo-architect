@@ -26,12 +26,48 @@ const applyDisplayName = ref(true)
 const saving = ref(false)
 const widened = ref([]) // 원래 말로 0건이라 서버가 넓혀 물은 말들
 const lastQuery = ref('')
+// 지금 목록이 무엇으로 찾은 것인가 — 'generated'(생성할 때 원래 이름으로 조회한 후보) · 'search'(이 창에서 검색)
+const listFrom = ref('')
 const targets = ref([]) // 같이 바꿀 속성 미리 보기 — [{id, displayName, parentName, reason, selected, ...}]
 const targetsLoading = ref(false)
 const selectedTargets = computed(() => targets.value.filter((t) => t.selected))
 const PARENT_KO = { Aggregate: 'Aggregate', Command: 'Command', Event: 'Event', ReadModel: 'ReadModel' }
 
 const std = computed(() => props.property?.std || {})
+// 원래 이름 — 자동 확정이면 표시 이름이 이미 표준 이름이라, 생성 때 조회에 쓴 이름은 originalDisplayName 에 있다
+const originalName = computed(() => std.value.originalDisplayName || props.property?.displayName || props.property?.name || '')
+const STATE_KO = {
+  matched: '정확 일치(확정 전)', suggested: '추천(확정 전)', candidates: '확정 안 됨 — 아래 후보에서 골라 주세요',
+  not_found: '표준 없음 — 다른 말로 검색해 보세요', unverified: '표준 미확인(조회 실패)'
+}
+const isConfirmed = computed(() => std.value.standardMatch === 'confirmed')
+const confirmedBy = computed(() => ({ auto: '자동', reference: '참조' }[std.value.standardConfirmedBy] || '직접'))
+// 생성 때 원래 이름으로 못 찾아 넓혀 물은 말(서버 메모에 남아 있다)
+const generatedWidened = computed(() => {
+  const m = /로는 없어 (.+?) 로 넓혀 찾음/.exec(std.value.standardNote || '')
+  return m ? m[1] : ''
+})
+// '로' / '으로' — 끝 글자에 받침이 있으면(ㄹ 받침 제외) '으로'
+function ro(word) {
+  const c = String(word || '').trim().replace(/[‘’'\s]+$/, '').slice(-1).charCodeAt(0) - 0xac00
+  if (!(c >= 0 && c <= 11171)) return '로'
+  const jong = c % 28
+  return jong === 0 || jong === 8 ? '로' : '으로'
+}
+const listLabel = computed(() => {
+  const n = items.value.length
+  if (!n) return ''   // 0건이면 아래 '찾은 표준이 없습니다' 하나만
+  if (listFrom.value === 'search') return `‘${lastQuery.value}’${ro(lastQuery.value)} 검색한 결과 ${n}건`
+  if (listFrom.value === 'generated') {
+    const g = generatedWidened.value
+    const wide = g ? ` — 그 말로는 없어 ${g}${ro(g)} 넓혀 찾음` : ''
+    return `설계를 만들 때 ‘${originalName.value}’${ro(originalName.value)} 조회한 후보 ${n}건${wide}`
+  }
+  return ''
+})
+function isCurrent(it) {
+  return isConfirmed.value && it.id && it.id === std.value.standardId
+}
 const candidates = computed(() => {
   try {
     return JSON.parse(std.value.standardCandidatesJson || '[]') || []
@@ -51,11 +87,12 @@ async function search() {
     const body = await r.json().catch(() => ({}))
     if (!r.ok) throw new Error(body.detail || `검색 실패(${r.status})`)
     items.value = body.items || []
+    listFrom.value = 'search'
     source.value = body.source || ''
     widened.value = body.widened || []
     lastQuery.value = q
     if (body.error) error.value = `표준 미확인: ${body.error}`
-    else if (!items.value.length) error.value = '찾은 표준이 없습니다.'
+    else if (!items.value.length) error.value = `‘${q}’${ro(q)} 찾은 표준이 없습니다.`
   } catch (e) {
     items.value = []
     error.value = String(e?.message || e)
@@ -68,8 +105,9 @@ watch(
   () => [props.visible, props.property?.id],
   ([v]) => {
     if (!v) return
-    query.value = props.property?.displayName || props.property?.name || ''
+    query.value = originalName.value   // 검색어 기본값은 원래 이름(확정된 표준 이름이 아니라)
     items.value = candidates.value
+    listFrom.value = items.value.length ? 'generated' : ''
     picked.value = null
     error.value = ''
     widened.value = []
@@ -219,10 +257,15 @@ function fmtLen(it) {
         </div>
 
         <div class="std-modal__body">
-          <div v-if="std.standardMatch" class="std-modal__now">
-            지금: <b>{{ std.standardMatch }}</b>
-            <span v-if="std.standardId"> · {{ std.standardName }} ({{ std.standardId }})</span>
-            <span v-if="std.standardNote" class="std-modal__note"> — {{ std.standardNote }}</span>
+          <div class="std-modal__orig">원래 이름 <b>{{ originalName }}</b></div>
+          <div v-if="isConfirmed" class="std-modal__now std-modal__now--confirmed">
+            <span class="std-modal__tag">확정 · {{ confirmedBy }}</span>
+            <b>{{ std.standardName }}</b> <span class="std-modal__mono">({{ std.standardId }})</span>
+            <span v-if="std.standardScore != null" class="std-modal__note"> · 점수 {{ Number(std.standardScore).toFixed(2) }}</span>
+          </div>
+          <div v-else-if="std.standardMatch" class="std-modal__now">
+            지금: <b>{{ STATE_KO[std.standardMatch] || std.standardMatch }}</b>
+            <span v-if="std.standardId && std.standardMatch !== 'candidates'"> · {{ std.standardName }} ({{ std.standardId }})</span>
           </div>
 
           <form class="std-modal__search" @submit.prevent="search">
@@ -230,6 +273,7 @@ function fmtLen(it) {
             <button class="btn" type="submit" :disabled="loading">{{ loading ? '찾는 중…' : '검색' }}</button>
           </form>
 
+          <div v-if="listLabel" class="std-modal__listlabel">{{ listLabel }}</div>
           <div v-if="widened.length && items.length" class="std-modal__widened">
             ‘{{ lastQuery }}’ 로는 없어 {{ widened.map((w) => `‘${w}’`).join(' · ') }} 로 넓혀 찾았습니다.
           </div>
@@ -245,11 +289,11 @@ function fmtLen(it) {
               <tr
                 v-for="it in items"
                 :key="`${it.id}-${it.name}`"
-                :class="{ picked: picked && picked.id === it.id && picked.name === it.name, inactive: !it.active }"
+                :class="{ picked: picked && picked.id === it.id && picked.name === it.name, inactive: !it.active, current: isCurrent(it) }"
                 :title="it.active ? (it.definition || '') : '사용 중이 아닌 표준 — 고를 수 없습니다'"
                 @click="pick(it)"
               >
-                <td>{{ it.name }}</td>
+                <td>{{ it.name }}<span v-if="isCurrent(it)" class="std-modal__tag std-modal__tag--sm">지금 확정</span></td>
                 <td class="std-modal__mono">{{ it.id }}</td>
                 <td>{{ it.valueType }}</td>
                 <td>{{ fmtLen(it) }}</td>
@@ -310,6 +354,13 @@ function fmtLen(it) {
 .std-modal__close { border: none; background: transparent; color: var(--color-text-light); font-size: 1.1rem; cursor: pointer; }
 .std-modal__body { padding: 10px 12px; overflow: auto; display: flex; flex-direction: column; gap: 8px; font-size: 0.75rem; color: var(--color-text); }
 .std-modal__now { color: var(--color-text-light); }
+.std-modal__orig { color: var(--color-text-light); }
+.std-modal__orig b { color: var(--color-text-bright); }
+.std-modal__now--confirmed { color: var(--color-text); padding: 6px 8px; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-bg-tertiary); }
+.std-modal__tag { display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 8px; font-size: 0.66rem; background: color-mix(in srgb, var(--color-accent, #3b82f6) 22%, transparent); color: var(--color-text-bright); }
+.std-modal__tag--sm { margin: 0 0 0 6px; }
+.std-modal__listlabel { font-weight: 700; color: var(--color-text-bright); margin-top: 2px; }
+.std-modal__table tbody tr.current td { font-weight: 700; }
 .std-modal__note { color: var(--color-text-light); }
 .std-modal__search { display: flex; gap: 6px; }
 .std-modal__input { flex: 1; padding: 5px 8px; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-bg); color: var(--color-text); font-size: 0.75rem; }

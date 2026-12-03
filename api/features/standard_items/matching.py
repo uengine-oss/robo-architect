@@ -5,7 +5,7 @@
 - 그 밖에는 조회 결과에 **점수**를 매겨(`score_item`) 사용 중인 것 가운데 1위를 **추천**으로 붙인다
   (`suggested`, 2026-11-30 · "검색 결과 중 가장 높은 것을 결과에 매핑"). 사람이 화면에서 확인하거나
   바꾼다 — 확정하면 `confirmed` 가 되고 다시 생성해도 덮이지 않는다(저장 쿼리).
-- 사용 중인 후보가 없거나 1위 점수가 `SUGGEST_MIN_SCORE` 아래면 **후보만** 남긴다(`candidates`).
+- 사용 중인 후보가 없거나 1위 점수가 `suggest_min_score()`(자동 확정이 켜져 있으면 0.7) 아래면 **후보만** 남긴다(`candidates`).
 - 결과가 없으면 `not_found`, 조회가 실패하면 `unverified`(표준 미확인).
 
 이름은 바꾸지 않는다 — `suggested` 도 표준 칸만 채운다. 이름을 표준에 맞추는 것은 사람이 확정할 때.
@@ -37,6 +37,9 @@ MAX_CANDIDATES = 5
 # 추천(suggested)으로 붙일 최소 점수. 아래면 후보만 — '색상' 에 '온도' 를 붙이지 않게.
 # 0.5 는 "한쪽이 다른 쪽에 들어 있다" 또는 글자 짝이 꽤 겹친다는 뜻이다. 현장 MCP 로 재서 고친다.
 SUGGEST_MIN_SCORE = 0.5
+# 자동 확정 최소 점수(2026-12-03 사용자) — 이 점수 이상인 사용 중 표준만 생성할 때 확정한다. 아래는 **후보** 로 남겨
+# 사람이 고르게 한다(12-02 현장: 낮은 점수 1위를 확정해 엉뚱한 단어가 설계에 박혔다). `.env` 로 조정.
+AUTO_MIN_SCORE_DEFAULT = 0.7
 # 사용 중이 아닌 표준의 점수 배수 — 같은 이름이어도 사용 중인 비슷한 것보다 아래로.
 INACTIVE_FACTOR = 0.5
 
@@ -193,7 +196,7 @@ def match_property(display_name: str, lookup: StandardLookup) -> MatchResult:
         why = f"이름은 같으나 상태가 사용 중이 아님({exact[0].status or '빈 값'})"
     else:
         why = "같은 이름 없음"
-    if active and active[0][1] >= SUGGEST_MIN_SCORE:
+    if active and active[0][1] >= suggest_min_score():
         top, sc = active[0]
         return MatchResult(SUGGESTED, top, cands, f"{why} — 가장 가까운 것을 추천(확인 필요)", scores, sc)
     tail = "사용 중인 후보 없음" if not active else f"가장 가까운 것도 점수 {active[0][1]:.2f} — 추천하지 않음"
@@ -210,7 +213,7 @@ AUTO = "auto"  # standardConfirmedBy — 생성할 때 자동으로 확정한 �
 
 
 def auto_confirm_enabled() -> bool:
-    """생성할 때 가장 높은 점수의 표준을 확정할까(2026-11-30 사용자: 정확 · 추천 · 후보 모두). 끄려면 0."""
+    """생성할 때 표준을 자동 확정할까 — 정확 일치 · 점수가 `auto_min_score()` 이상인 추천만(2026-12-03). 끄려면 0."""
     return (os.getenv("ROBO_STANDARD_AUTO_CONFIRM") or "1").strip().lower() not in ("0", "false", "off", "no")
 
 
@@ -219,15 +222,30 @@ def rename_enabled() -> bool:
     return (os.getenv("ROBO_STANDARD_RENAME") or "1").strip().lower() not in ("0", "false", "off", "no")
 
 
+def auto_min_score() -> float:
+    """자동 확정 최소 점수 — `ROBO_STANDARD_AUTO_MIN_SCORE`(기본 0.7). 정확 일치는 1.0 이라 늘 넘는다."""
+    try:
+        v = float((os.getenv("ROBO_STANDARD_AUTO_MIN_SCORE") or "").strip() or AUTO_MIN_SCORE_DEFAULT)
+    except ValueError:
+        v = AUTO_MIN_SCORE_DEFAULT
+    return min(max(v, 0.0), 1.0)
+
+
+def suggest_min_score() -> float:
+    """추천으로 붙일 최소 점수. 자동 확정이 켜져 있으면 자동 확정 기준과 같다 — 기준 아래는 '추천' 이 아니라
+    '후보' 다(2026-12-03 사용자: 0.7 이상 자동 확정, 그 아래는 후보). 꺼져 있으면 예전 0.5."""
+    return max(SUGGEST_MIN_SCORE, auto_min_score()) if auto_confirm_enabled() else SUGGEST_MIN_SCORE
+
+
 def auto_pick(result: MatchResult) -> tuple[StandardItem, float] | None:
-    """자동 확정할 표준 — 정확 일치 > 추천 > 사용 중인 후보 중 1위(점수가 0 이면 닮은 데가 없어 고르지 않는다)."""
-    if result.state in (MATCHED, SUGGESTED) and result.item is not None:
-        return result.item, (result.score if result.score is not None else 1.0)
-    if result.state == CANDIDATES:
-        for it, sc in zip(result.candidates, result.scores or ()):
-            if is_active_status(it.status) and sc > 0:
-                return it, sc
-    return None
+    """자동 확정할 표준 — 정확 일치, 또는 추천(사용 중 · 점수가 자동 확정 기준 이상)만. **후보는 고르지 않는다**
+    (2026-12-03 — 11-30 의 '후보 1위도 확정' 을 거둬들임)."""
+    if result.state not in (MATCHED, SUGGESTED) or result.item is None:
+        return None
+    score = result.score if result.score is not None else 1.0
+    if result.state == SUGGESTED and score < auto_min_score():
+        return None
+    return result.item, score
 
 
 def confirmed_fields(
