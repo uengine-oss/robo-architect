@@ -33,7 +33,7 @@ RUN set -eux; \
     strip --strip-debug "/stage/usr/lib/postgresql/${PG_MAJOR}/lib/age.so"; \
     printf 'age_ref=%s\nage_commit=%s\npg_version=%s\n' "${AGE_REF}" "$commit" "${PG_VERSION}" > /stage/BUILDINFO
 
-FROM postgres:${PG_TAG}
+FROM postgres:${PG_TAG} AS final
 ARG AGE_REF=PG15/v1.8.0-rc0
 LABEL org.opencontainers.image.title="robo-graph-age" \
       org.opencontainers.image.description="PostgreSQL 15 + Apache AGE 1.8.0 for Robo Architect" \
@@ -50,4 +50,18 @@ RUN set -eux; \
     apt-get upgrade -y -qq --no-install-recommends >/dev/null; \
     rm -rf /var/lib/apt/lists/*; \
     rm -f /usr/local/bin/gosu
+
+# 지운 gosu 는 기반 이미지의 아래 층에 그대로 남아 취약점 측정에 잡힌다(12-03 확인) — 층을 하나로 합친다.
+# 합치면 기반 이미지의 설정이 사라지므로 postgres:15 공식 이미지의 것을 그대로 다시 적는다
+# (GOSU_VERSION · PG_VERSION 은 뺐다 — 판 정보는 /usr/share/postgresql/age-BUILDINFO).
+FROM scratch
+ARG AGE_REF=PG15/v1.8.0-rc0
+COPY --from=final / /
+LABEL org.opencontainers.image.title="robo-graph-age"       org.opencontainers.image.description="PostgreSQL 15 + Apache AGE 1.8.0 for Robo Architect"       org.opencontainers.image.source="https://github.com/uengine-oss/robo-architect"       org.uengine.age.ref="${AGE_REF}"
+ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/lib/postgresql/15/bin     LANG=en_US.utf8     PG_MAJOR=15     PGDATA=/var/lib/postgresql/data
+VOLUME /var/lib/postgresql/data
 USER postgres
+ENTRYPOINT ["docker-entrypoint.sh"]
+STOPSIGNAL SIGINT
+EXPOSE 5432
+CMD ["postgres"]

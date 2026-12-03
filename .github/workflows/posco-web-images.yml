@@ -51,6 +51,7 @@ on:
       - scripts/fetch-templates.sh
       - deploy/graph-age/**
       - deploy/patch-apt/**
+      - deploy/bolt-age/**
       - .github/workflows/posco-web-images.yml
   workflow_dispatch:
     inputs:
@@ -234,12 +235,10 @@ jobs:
       - uses: docker/build-push-action@v6
         with:
           context: ctx
-          file: ontological-db/age-supabase/gateway/Dockerfile
-          # 그 저장소의 기본 기반(alpine:3.20)은 musl 1.2.5-r3 고위험 1건(12-01 측정) — 바이너리가 정적
-          # musl 이라 기반 줄만 올린다(헬스체크의 nc 는 busybox).
+          # 그 저장소의 Dockerfile 을 옮기고 기반 올림 · apk upgrade 를 더한 우리 판(2026-12-03 취약점)
+          file: deploy/bolt-age/Dockerfile
           build-args: |
             REVISION=${{ env.OG_REF }}
-            BASE_IMAGE=alpine:3.24.4
           push: true
           provenance: false
           tags: |
