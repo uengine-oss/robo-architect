@@ -33,7 +33,7 @@ from pydantic import BaseModel
 from api.features.accounts.guard import current_uid
 from api.features.standard_items.annotate import get_standard_provider, lookup_keywords
 from api.features.standard_items.contracts import StandardItem, now_iso
-from api.features.standard_items.matching import CONFIRMED, STD_FIELDS, item_json, rank, rename_enabled
+from api.features.standard_items.matching import CONFIRMED, STD_FIELDS, item_json, rank, rename_enabled, retyped_for
 from api.features.standard_items.propagation import (
     NameConflict,
     find_targets,
@@ -101,7 +101,7 @@ class PreviewBody(BaseModel):
 
 
 _READ_COLS = (
-    "p.id AS id, p.displayName AS displayName, p.name AS name, p.parentType AS parentType, "
+    "p.id AS id, p.displayName AS displayName, p.name AS name, p.type AS type, p.parentType AS parentType, "
     "p.parentId AS parentId, p.originalDisplayName AS originalDisplayName, p.originalName AS originalName, "
     "p.standardPrevJson AS prev, "
     + ", ".join(f"p.{f} AS {f}" for f in _ALL if f != "standardPrevJson")
@@ -130,6 +130,7 @@ def _confirm_one(tx, pid: str, chosen: StandardItem, *, uid: str, source: str, a
     prev["standardPrevJson"] = cur.get("prev")
     prev["displayName"] = cur.get("displayName")
     prev["name"] = cur.get("name")
+    prev["type"] = cur.get("type")
     v = {
         "standardMatch": CONFIRMED,
         "standardId": chosen.standard_english_id,
@@ -149,6 +150,10 @@ def _confirm_one(tx, pid: str, chosen: StandardItem, *, uid: str, source: str, a
         "standardPropagatedFrom": from_id,
     }
     display = chosen.standard_korean_name if apply_display else cur.get("displayName")
+    # 타입도 표준 값유형으로(2026-12-03 · 단순 매핑) — 기본 값 타입일 때만. 되돌리면 prev.type 으로.
+    new_type = retyped_for(cur.get("type"), chosen.value_type, chosen.decimal_length)
+    if new_type:
+        tx.run("MATCH (p:Property {id: $id}) SET p.type = $t", id=pid, t=new_type)
     tx.run(
         "MATCH (p:Property {id: $id}) SET " + _SET_ALL + ", "
         "p.originalDisplayName = coalesce(p.originalDisplayName, p.displayName), "
@@ -156,7 +161,8 @@ def _confirm_one(tx, pid: str, chosen: StandardItem, *, uid: str, source: str, a
         id=pid, **v, display=display,
     )
     renamed = rename_property(tx, cur, chosen.standard_english_id) if rename_enabled() else None
-    return {"before": cur.get("displayName"), "after": display, "rename": renamed}
+    return {"before": cur.get("displayName"), "after": display, "rename": renamed,
+            "typeBefore": cur.get("type"), "typeAfter": new_type or cur.get("type")}
 
 
 def _revert_one(tx, pid: str) -> bool:
@@ -167,6 +173,8 @@ def _revert_one(tx, pid: str) -> bool:
     if prev.get("name"):
         rename_property(tx, cur, prev["name"])
     v = {k: prev.get(k) for k in _ALL}
+    if prev.get("type") and prev["type"] != cur.get("type"):   # 확정이 바꾼 타입을 되돌린다
+        tx.run("MATCH (p:Property {id: $id}) SET p.type = $t", id=pid, t=prev["type"])
     tx.run(
         "MATCH (p:Property {id: $id}) SET " + _SET_ALL + ", p.displayName = $display, p.updatedAt = datetime()",
         id=pid, **v, display=prev.get("displayName"),
@@ -369,7 +377,7 @@ def _embedded_work(body: EmbeddedBody, uid: str, chosen: StandardItem | None, so
         gwt = 0
         if chosen is not None:   # 확정
             prev = {k: target.get(k) for k in EMBED_KEYS}
-            prev.update(name=old_name, displayName=target.get("displayName"))
+            prev.update(name=old_name, displayName=target.get("displayName"), type=target.get("type"))
             at = now_iso()
             target.update({
                 "standardMatch": CONFIRMED, "standardId": chosen.standard_english_id,
@@ -380,6 +388,10 @@ def _embedded_work(body: EmbeddedBody, uid: str, chosen: StandardItem | None, so
                 "standardConfirmedAt": at, "standardPrevJson": json.dumps(prev, ensure_ascii=False),
             })
             target.setdefault("originalDisplayName", prev["displayName"])
+            if body.kind == "voField":   # VO 필드 타입도 표준 값유형으로(enum · VO 이름은 타입이 아니다)
+                nt = retyped_for(target.get("type"), chosen.value_type, chosen.decimal_length)
+                if nt:
+                    target["type"] = nt
             if body.applyDisplayName:
                 target["displayName"] = chosen.standard_korean_name
             new_name = chosen.standard_english_id if rename_enabled() else old_name
@@ -401,6 +413,8 @@ def _embedded_work(body: EmbeddedBody, uid: str, chosen: StandardItem | None, so
                 if k in prev:
                     target[k] = prev[k]
             target["displayName"] = prev.get("displayName")
+            if body.kind == "voField" and prev.get("type"):
+                target["type"] = prev["type"]
             if prev.get("name") and prev["name"] != old_name:
                 target["name"] = prev["name"]
                 if body.kind in ("enum", "vo"):
