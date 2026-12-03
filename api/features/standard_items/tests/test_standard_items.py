@@ -171,16 +171,46 @@ def test_auto_confirm_one_standard_per_element(fake_url, monkeypatch):
     assert "자동 확정 안 함" in left["standardNote"] and left["displayName"] in ("고객명", "고객 명")
 
 
-def test_auto_confirm_candidate_top_when_no_suggestion(fake_url, monkeypatch):
-    # 추천 기준(0.5) 아래라도 사용 중인 후보 1위가 닮은 데가 있으면 확정(사용자 결정 2026-11-30)
-    from api.features.standard_items.matching import CANDIDATES, MatchResult, auto_pick
+def test_auto_confirm_only_at_or_above_min_score(monkeypatch):
+    # 2026-12-03 사용자: 0.7 이상만 자동 확정 · 그 아래는 후보(12-02 현장 — 낮은 점수 1위가 확정돼 엉뚱한 단어가 박혔다)
     from api.features.standard_items.contracts import StandardItem
+    from api.features.standard_items.matching import (
+        CANDIDATES, MATCHED, SUGGESTED, MatchResult, auto_min_score, auto_pick, suggest_min_score,
+    )
 
+    monkeypatch.setenv("ROBO_STANDARD_AUTO_CONFIRM", "1")
+    monkeypatch.delenv("ROBO_STANDARD_AUTO_MIN_SCORE", raising=False)
+    assert auto_min_score() == 0.7 and suggest_min_score() == 0.7
     it_a = StandardItem("고객관리번호", "CUST_MGT_NO", status="사용")
     it_b = StandardItem("폐기된것", "OLD", status="폐기")
-    r = MatchResult(CANDIDATES, None, (it_b, it_a), "x", (0.4, 0.3), None)
-    assert auto_pick(r) == (it_a, 0.3)                 # 사용 중이 아닌 1위는 건너뛴다
-    assert auto_pick(MatchResult(CANDIDATES, None, (it_a,), "x", (0.0,), None)) is None
+    # 후보는 점수와 상관없이 고르지 않는다(11-30 의 '후보 1위도 확정' 을 거둬들임)
+    assert auto_pick(MatchResult(CANDIDATES, None, (it_b, it_a), "x", (0.4, 0.3), None)) is None
+    assert auto_pick(MatchResult(CANDIDATES, None, (it_a,), "x", (0.9,), None)) is None
+    # 추천은 기준 이상만
+    assert auto_pick(MatchResult(SUGGESTED, it_a, (it_a,), "x", (0.69,), 0.69)) is None
+    assert auto_pick(MatchResult(SUGGESTED, it_a, (it_a,), "x", (0.7,), 0.7)) == (it_a, 0.7)
+    assert auto_pick(MatchResult(MATCHED, it_a, (), None, (), 1.0)) == (it_a, 1.0)
+    # .env 로 조정 · 자동 확정을 끄면 추천 기준은 예전 0.5
+    monkeypatch.setenv("ROBO_STANDARD_AUTO_MIN_SCORE", "0.9")
+    assert auto_pick(MatchResult(SUGGESTED, it_a, (it_a,), "x", (0.8,), 0.8)) is None
+    monkeypatch.setenv("ROBO_STANDARD_AUTO_MIN_SCORE", "abc")
+    assert auto_min_score() == 0.7
+    monkeypatch.setenv("ROBO_STANDARD_AUTO_CONFIRM", "0")
+    assert suggest_min_score() == 0.5
+
+
+def test_below_min_score_stays_candidate_with_original_name(monkeypatch):
+    # 기준 아래 1위는 '추천' 이 아니라 '후보' — 이름 · name 은 그대로(설계가 엉뚱한 단어로 바뀌지 않는다)
+    from api.features.standard_items.contracts import StandardItem, StandardLookup
+    from api.features.standard_items.matching import CANDIDATES, match_property, name_similarity
+
+    monkeypatch.setenv("ROBO_STANDARD_AUTO_CONFIRM", "1")
+    monkeypatch.delenv("ROBO_STANDARD_AUTO_MIN_SCORE", raising=False)
+    far = StandardItem("주문취소사유코드", "ORD_CNCL_RSN_CD", status="사용")
+    sc = name_similarity("주문 사유", far.standard_korean_name)
+    assert 0 < sc < 0.7, sc
+    r = match_property("주문 사유", StandardLookup("주문 사유", (far,), "fake", "t"))
+    assert r.state == CANDIDATES and r.item is None and r.candidates == (far,)
 
 
 def test_regeneration_follows_renamed_property():
