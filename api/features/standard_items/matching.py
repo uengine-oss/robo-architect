@@ -231,29 +231,45 @@ _CHAR_TYPES = frozenset({"VARCHAR", "VARCHAR2", "CHAR", "NVARCHAR", "NVARCHAR2",
 _NUM_TYPES = frozenset({"NUMBER", "NUMERIC", "DECIMAL", "INTEGER", "INT"})
 
 
-def standard_java_type(value_type: str | None, decimal_length: Any = None) -> str | None:
-    """표준 값유형 → 타입(2026-12-03 사용자: 단순 매핑) — VARCHAR · CHAR → String · NUMBER → 소수가 있으면
-    BigDecimal, 없으면 Long · DATE → LocalDate. 모르는 값유형이면 None(타입을 안 바꾼다)."""
+def _as_int(v: Any) -> int:
+    try:
+        return int(v or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def standard_java_type(
+    value_type: str | None, decimal_length: Any = None, data_length: Any = None, name: str | None = None
+) -> str | None:
+    """표준 값유형 → 타입(2026-12-03 사용자: 자리수까지 보는 매핑).
+
+    VARCHAR · CHAR → String · NUMBER 는 소수가 있으면 BigDecimal, 없으면 자리수 9 이하 Integer ·
+    18 이하 Long · 그 위 BigDecimal(자리수를 모르면 Long) · DATE 는 표준 이름이 '…일시'면 LocalDateTime,
+    아니면 LocalDate. 모르는 값유형이면 None(타입을 안 바꾼다)."""
     vt = str(value_type or "").strip().upper()
     if vt in _CHAR_TYPES:
         return "String"
     if vt in _NUM_TYPES:
-        try:
-            dec = int(decimal_length or 0)
-        except (TypeError, ValueError):
-            dec = 0
-        return "BigDecimal" if dec > 0 else "Long"
-    if vt == "DATE":
-        return "LocalDate"
+        if _as_int(decimal_length) > 0:
+            return "BigDecimal"
+        p = _as_int(data_length)
+        if p <= 0:
+            return "Long"
+        return "Integer" if p <= 9 else "Long" if p <= 18 else "BigDecimal"
+    if vt in ("DATE", "TIMESTAMP", "DATETIME"):
+        nm = str(name or "").strip()
+        return "LocalDateTime" if vt != "DATE" or nm.endswith("일시") else "LocalDate"
     return None
 
 
-def retyped_for(cur_type: Any, value_type: str | None, decimal_length: Any = None) -> str | None:
+def retyped_for(
+    cur_type: Any, value_type: str | None, decimal_length: Any = None, data_length: Any = None, name: str | None = None
+) -> str | None:
     """확정할 때 바꿀 새 타입 — 바꾸지 않으면 None(기본 값 타입이 아니거나 · 매핑이 없거나 · 이미 같다)."""
     if not retype_enabled():
         return None
     cur = str(cur_type or "").strip()
-    new = standard_java_type(value_type, decimal_length)
+    new = standard_java_type(value_type, decimal_length, data_length, name)
     if not new or cur.lower() not in _SCALAR_TYPES or cur == new:
         return None
     return new
@@ -299,7 +315,7 @@ def confirmed_fields(
     prev["displayName"] = original_display
     prev["name"] = fields.get("name")
     prev["type"] = fields.get("type")
-    new_type = retyped_for(fields.get("type"), item.value_type, item.decimal_length)
+    new_type = retyped_for(fields.get("type"), item.value_type, item.decimal_length, item.data_length, item.standard_korean_name)
     return {
         **fields,
         **({"type": new_type} if new_type else {}),

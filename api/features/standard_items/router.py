@@ -151,7 +151,7 @@ def _confirm_one(tx, pid: str, chosen: StandardItem, *, uid: str, source: str, a
     }
     display = chosen.standard_korean_name if apply_display else cur.get("displayName")
     # 타입도 표준 값유형으로(2026-12-03 · 단순 매핑) — 기본 값 타입일 때만. 되돌리면 prev.type 으로.
-    new_type = retyped_for(cur.get("type"), chosen.value_type, chosen.decimal_length)
+    new_type = retyped_for(cur.get("type"), chosen.value_type, chosen.decimal_length, chosen.data_length, chosen.standard_korean_name)
     if new_type:
         tx.run("MATCH (p:Property {id: $id}) SET p.type = $t", id=pid, t=new_type)
     tx.run(
@@ -389,7 +389,7 @@ def _embedded_work(body: EmbeddedBody, uid: str, chosen: StandardItem | None, so
             })
             target.setdefault("originalDisplayName", prev["displayName"])
             if body.kind == "voField":   # VO 필드 타입도 표준 값유형으로(enum · VO 이름은 타입이 아니다)
-                nt = retyped_for(target.get("type"), chosen.value_type, chosen.decimal_length)
+                nt = retyped_for(target.get("type"), chosen.value_type, chosen.decimal_length, chosen.data_length, chosen.standard_korean_name)
                 if nt:
                     target["type"] = nt
             if body.applyDisplayName:

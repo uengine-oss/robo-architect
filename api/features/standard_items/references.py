@@ -118,7 +118,10 @@ def sync_reference_vos(tx, parent_ids: list[str] | None = None) -> int:
                 for k in STD_FIELDS:
                     if key.get(k) is not None:
                         f[k] = key[k]
-                nt = retyped_for(f.get("type"), key.get("standardValueType"), key.get("standardDecimalLength"))
+                nt = retyped_for(
+                    f.get("type"), key.get("standardValueType"), key.get("standardDecimalLength"),
+                    key.get("standardDataLength"), key.get("standardName"),
+                )
                 if nt:
                     f.setdefault("originalType", f.get("type"))
                     f["type"] = nt
