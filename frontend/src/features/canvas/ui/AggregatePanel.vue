@@ -35,6 +35,9 @@ const hoveredEdgeId = ref(null)
 
 // Panel mode: 'none' | 'chat' | 'inspector'
 const panelMode = ref('chat')
+// 접었다 펼칠 때 돌아갈 패널 — 접기 전에 보던 것(채팅 · inspector)
+const lastPanelMode = ref('chat')
+watch(panelMode, (m) => { if (m !== 'none') lastPanelMode.value = m })
 const chatPanelWidth = ref(360)
 const isResizingChat = ref(false)
 const inspectorPanelWidth = ref(400)
@@ -1494,18 +1497,21 @@ const canvasPatternColor = computed(() => {
     </div>
     </div>
 
-    <!-- Right Panel Controls -->
-    <div v-if="panelMode !== 'none'" class="aggregate-right-panel-controls">
+    <!-- 접기 · 펼치기 버튼 — 설계 탭(CanvasWorkspace)과 같은 자리 · 모양(2026-12-03).
+         펼쳐져 있으면 패널 안 왼쪽 위, 접혀 있으면 오른쪽 아이콘 줄 옆 위. -->
+    <div v-if="panelMode === 'none'" class="aggregate-right-panel-controls-collapsed">
       <button
-        class="aggregate-right-panel-toggle"
-        @click="panelMode = 'none'"
-        :title="'패널 접기'"
+        class="aggregate-right-panel-toggle is-collapsed"
+        @click="panelMode = lastPanelMode"
+        :title="'패널 펼치기'"
       >
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <polyline points="9 18 15 12 9 6"></polyline>
+          <polyline points="15 18 9 12 15 6"></polyline>
         </svg>
       </button>
+    </div>
 
+    <div v-if="panelMode !== 'none'" class="aggregate-right-panel-controls">
       <!-- Resizer (between canvas and right-side panel) -->
       <div
         class="aggregate-chat-panel-resizer"
@@ -1516,6 +1522,17 @@ const canvasPatternColor = computed(() => {
 
     <!-- Right-side Panel Wrapper -->
     <div v-if="panelMode !== 'none'" class="aggregate-side-panel-wrapper" :style="{ width: (panelMode === 'chat' ? chatPanelWidth : inspectorPanelWidth) + 'px' }">
+      <div class="aggregate-right-panel-toggle-slot">
+        <button
+          class="aggregate-right-panel-toggle"
+          @click="panelMode = 'none'"
+          :title="'패널 접기'"
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="9 18 15 12 9 6"></polyline>
+          </svg>
+        </button>
+      </div>
       <div v-if="panelMode === 'chat'" class="aggregate-chat-panel-wrapper">
         <ChatPanel @close="panelMode = 'none'" />
       </div>
@@ -1743,26 +1760,47 @@ const canvasPatternColor = computed(() => {
   position: relative;
 }
 
-/* Right Panel Toggle Button */
+/* 접기 · 펼치기 버튼 — 설계 탭(CanvasWorkspace .right-panel-*)과 같은 자리 · 모양 */
+.aggregate-right-panel-toggle-slot {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: flex-start;
+  pointer-events: none;
+}
+
+.aggregate-right-panel-controls-collapsed {
+  position: absolute;
+  right: 48px;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: flex-start;
+}
+
 .aggregate-right-panel-toggle {
   width: 20px;
   height: 40px;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--color-bg-secondary);
-  border: 1px solid var(--color-border);
-  border-left: none;
-  border-radius: 0 6px 6px 0;
+  background: transparent;
+  border: none;
   color: var(--color-text-light);
   cursor: pointer;
   transition: all 0.15s ease;
   padding: 0;
-  position: absolute;
-  left: 0;
-  top: 50%;
-  transform: translateY(-50%);
+  position: relative;
   z-index: 10;
+  pointer-events: auto;
+}
+
+.aggregate-right-panel-toggle.is-collapsed {
+  background: var(--color-bg-secondary);
+  border: 1px solid var(--color-border);
+  border-radius: 6px 0 0 6px;
 }
 
 .aggregate-chat-panel-resizer {
@@ -1781,12 +1819,18 @@ const canvasPatternColor = computed(() => {
 }
 
 .aggregate-right-panel-toggle:hover {
+  background: transparent;
+  color: var(--color-text);
+}
+
+.aggregate-right-panel-toggle.is-collapsed:hover {
   background: var(--color-bg-tertiary);
   color: var(--color-text);
   border-color: var(--color-accent);
 }
 
 .aggregate-side-panel-wrapper {
+  position: relative;
   flex-shrink: 0;
   background: var(--color-bg-secondary);
   border-left: 1px solid var(--color-border);
