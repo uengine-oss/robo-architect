@@ -106,7 +106,10 @@ RUN rm -rf frontend/dist/analyzer \
        fi
 
 # ── 내는 쪽 ───────────────────────────────────────────────────────────────
-FROM nginx:1.28.0-alpine
+# 1.28.0-alpine(alpine 3.21)은 curl · openssl 등 치명 17 · 고위험 65(12-01 측정) — 안정판 줄을 올리고
+# 꾸러미도 올린다. curl 은 쓰는 곳이 없다(헬스체크는 wget) — 지운다.
+FROM nginx:1.30.8-alpine
+RUN apk upgrade --no-cache && apk del --no-cache curl
 
 # 업스트림 주소는 compose 의 environment 로 받는다(이미지에 안 굽는다).
 # 통합 서버면 서비스 이름, AP/DB 를 나누어도 둘 다 AP 쪽이라 이름 그대로다.
