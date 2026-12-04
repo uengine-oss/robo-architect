@@ -149,6 +149,9 @@ services:
       ROBO_STANDARD_MCP_URL: ${ROBO_STANDARD_MCP_URL:-}
       # '사용 중' 으로 볼 standardItemStatus 값(쉼표). 비면 코드 기본 목록 — 현장 probe 로 재서 채운다.
       ROBO_STANDARD_ACTIVE_STATUSES: ${ROBO_STANDARD_ACTIVE_STATUSES:-}
+      # 자동 확정 최소 점수(비우면 0.7) · 확정할 때 타입도 표준 자리수로 바꿀지(비우면 켬, 0 이면 끔) — 현장에서 .env 로 조정
+      ROBO_STANDARD_AUTO_MIN_SCORE: ${ROBO_STANDARD_AUTO_MIN_SCORE:-}
+      ROBO_STANDARD_RETYPE: ${ROBO_STANDARD_RETYPE:-}
       WIREFRAME_SERVICE_URL: http://wireframe:7610
       ROBO_SPEC_BACKEND_URL: http://127.0.0.1:8000
       # AI — 사내 P-GPT 로만 나간다.
