@@ -13,6 +13,7 @@ not in feature code.
 """
 
 from __future__ import annotations
+import logging
 
 from contextvars import ContextVar
 from typing import Any, Optional
@@ -45,7 +46,7 @@ def reset_current_session(token: Any) -> None:
     try:
         _current_session.reset(token)
     except Exception:  # noqa: BLE001 — context-var reset can fail across loops
-        pass
+        logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
 
 
 def _diag_context() -> dict:
@@ -68,7 +69,7 @@ try:
 
     register_context_provider(_diag_context)
 except Exception:  # noqa: BLE001 — 진단 등록 실패가 인제스천을 막지 않는다
-    pass
+    logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
 
 
 def get_llm(**kwargs):

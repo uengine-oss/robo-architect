@@ -1,4 +1,5 @@
 from __future__ import annotations
+import logging
 
 import re
 from typing import Any, Dict
@@ -1919,7 +1920,7 @@ def apply_confirmed_changes_atomic(approved_changes: list[dict[str, Any]]) -> tu
             try:
                 tx.rollback()
             except Exception:
-                pass
+                logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
             SmartLogger.log(
                 "ERROR",
                 "Change-apply crashed: transaction rolled back.",

@@ -10,6 +10,7 @@ valueObjects/invariants/fields)을 tacticalDiff 항목에 그대로 저장 → �
 """
 
 from __future__ import annotations
+import logging
 
 import json
 import re
@@ -62,7 +63,7 @@ def _read_tactical(proposal_id: str) -> list[dict]:
             if isinstance(tactical, list):
                 return tactical
         except Exception:
-            pass
+            logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
     if not raw:
         return []
     try:

@@ -20,14 +20,16 @@ rendering, but it is no longer the parsing input.
 """
 
 from __future__ import annotations
+import logging
 
 import hashlib
 import json as _json
 import os
+import tempfile
 import re
 import time
 import uuid
-import xml.etree.ElementTree as ET
+import xml.etree.ElementTree as ET  # nosec B405 # 내부 추출기가 만든 BPMN 만 읽는다(사용자 업로드 XML 아님)
 from typing import Any, Optional
 
 from api.features.ingestion.hybrid.contracts import (
@@ -54,7 +56,7 @@ def _dump_a2a_raw(session_id: str, result: Any) -> None:
     Controlled by `HYBRID_A2A_DUMP_DIR` env var (default `/tmp/hybrid_a2a_raw`).
     """
     try:
-        out_dir = os.getenv("HYBRID_A2A_DUMP_DIR", "/tmp/hybrid_a2a_raw")
+        out_dir = os.getenv("HYBRID_A2A_DUMP_DIR") or os.path.join(tempfile.gettempdir(), "hybrid_a2a_raw")
         os.makedirs(out_dir, exist_ok=True)
         stamp = time.strftime("%Y%m%d_%H%M%S")
         fn = os.path.join(out_dir, f"{session_id}_{stamp}.json")
@@ -212,7 +214,7 @@ def _collect_bpmn_xmls(node: Any) -> list[str]:
                     import json as _json
                     visit(_json.loads(s))
                 except Exception:
-                    pass
+                    logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
             elif s.startswith("<") and "bpmn" in s[:200].lower():
                 out.append(s)
 

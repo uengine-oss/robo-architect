@@ -18,6 +18,7 @@ graph 이름은 **사람이 지은 이름과 분리한다.** 프로젝트 이름
 """
 
 from __future__ import annotations
+import logging
 
 import json
 import os
@@ -397,7 +398,7 @@ def _invalidate_binding(role: str, graph: str) -> None:
         from api.platform.identity import connection_binding
         connection_binding.invalidate(role, graph)
     except Exception:  # noqa: BLE001 — 캐시 무효화 실패가 공유를 막으면 안 된다
-        pass
+        logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
 
 
 # ── 공유 ─────────────────────────────────────────────────────────────

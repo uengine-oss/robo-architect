@@ -5,6 +5,7 @@ Business capability: track an ingestion run across upload -> streaming workflow 
 """
 
 from __future__ import annotations
+import logging
 
 import asyncio
 import uuid
@@ -130,7 +131,7 @@ def add_event(session: IngestionSession, event: ProgressEvent) -> None:
         try:
             q.put_nowait(event_dict)
         except Exception:
-            pass
+            logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
 
 
 async def wait_if_paused(session: IngestionSession, ctx=None, current_phase: str | None = None) -> bool:

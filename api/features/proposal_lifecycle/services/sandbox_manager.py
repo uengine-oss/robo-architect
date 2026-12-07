@@ -11,7 +11,7 @@ Claude Code 탭에 설정된 **대상 프로젝트**(`project_root`)이다.
 from __future__ import annotations
 
 import shutil
-import subprocess
+import subprocess  # nosec B404 # 인자 목록 실행만 쓴다(shell=True 없음)
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -46,6 +46,9 @@ class NotAGitRepoError(RuntimeError):
 #: 저장소는 구현까지 다 되고 **Accept 의 머지에서 반드시 죽었다** —
 #: "DualMerge failed at git_merge: Committer identity unknown".
 #: 커밋을 만드는 호출은 셋이다(초기 커밋 · 머지 · 되돌리기 revert) → 셋 다 붙인다.
+# 실행 파일은 처음 한 번 절대 경로로 찾아 둔다(작업 폴더 · PATH 바꿔치기 방지).
+_GIT = shutil.which("git") or "/usr/bin/git"
+
 _IDENTITY = ["-c", "user.name=robo-architect", "-c", "user.email=robo-architect@localhost"]
 
 
@@ -80,9 +83,9 @@ class SandboxManager:
 
     def is_git_repo(self, root: Path) -> bool:
         result = subprocess.run(
-            ["git", "rev-parse", "--git-dir"],
+            [_GIT, "rev-parse", "--git-dir"],
             cwd=str(root), capture_output=True, text=True,
-        )
+        )  # nosec B603 # 인자 목록 실행(shell 미사용) · 실행 파일은 절대 경로 · 사용자 값은 인자 하나로만 전달
         return result.returncode == 0
 
     def init_git_repo(self, root: Path) -> None:
@@ -93,19 +96,19 @@ class SandboxManager:
         사용자가 동의(다이얼로그)한 경우에만 호출된다. (FR-006)
         """
         init = subprocess.run(
-            ["git", "init"], cwd=str(root), capture_output=True, text=True,
-        )
+            [_GIT, "init"], cwd=str(root), capture_output=True, text=True,
+        )  # nosec B603 # 인자 목록 실행(shell 미사용) · 실행 파일은 절대 경로 · 사용자 값은 인자 하나로만 전달
         if init.returncode != 0:
             raise RuntimeError(f"git init 실패: {init.stderr.strip()}")
 
         # 초기 커밋 — 사용자 git identity가 없을 수 있으므로 -c 로 폴백을 주입한다.
         # 파일이 있으면 모두 스테이징하고, 비어 있으면 --allow-empty 로 커밋한다.
-        subprocess.run(["git", "add", "-A"], cwd=str(root), capture_output=True)
+        subprocess.run([_GIT, "add", "-A"], cwd=str(root), capture_output=True)  # nosec B603 # 인자 목록 실행(shell 미사용) · 실행 파일은 절대 경로 · 사용자 값은 인자 하나로만 전달
         commit = subprocess.run(
-            ["git", *_IDENTITY,
+            [_GIT, *_IDENTITY,
              "commit", "--allow-empty", "-m", "Initial commit (robo-architect)"],
             cwd=str(root), capture_output=True, text=True,
-        )
+        )  # nosec B603 # 인자 목록 실행(shell 미사용) · 실행 파일은 절대 경로 · 사용자 값은 인자 하나로만 전달
         if commit.returncode != 0:
             raise RuntimeError(f"초기 커밋 실패: {commit.stderr.strip()}")
 
@@ -135,9 +138,9 @@ class SandboxManager:
         커밋되는 파일이 아니므로 사용자 프로젝트의 추적 파일은 건드리지 않는다.
         """
         common = subprocess.run(
-            ["git", "rev-parse", "--git-common-dir"],
+            [_GIT, "rev-parse", "--git-common-dir"],
             cwd=str(root), capture_output=True, text=True,
-        )
+        )  # nosec B603 # 인자 목록 실행(shell 미사용) · 실행 파일은 절대 경로 · 사용자 값은 인자 하나로만 전달
         if common.returncode != 0:
             return
         git_common = Path(common.stdout.strip())
@@ -166,9 +169,9 @@ class SandboxManager:
         실패하므로, 재생성 전에 둘 다 정리해야 한다.
         """
         out = subprocess.run(
-            ["git", "worktree", "list", "--porcelain"],
+            [_GIT, "worktree", "list", "--porcelain"],
             cwd=str(root), capture_output=True, text=True,
-        ).stdout
+        ).stdout  # nosec B603 # 인자 목록 실행(shell 미사용) · 실행 파일은 절대 경로 · 사용자 값은 인자 하나로만 전달
         target = str(target_path)
         branch_ref = f"refs/heads/{branch}"
         to_remove: list[str] = []
@@ -214,20 +217,20 @@ class SandboxManager:
 
         # 충돌하는 기존 worktree 정리: 같은 경로뿐 아니라 같은 브랜치를 체크아웃 중인
         # worktree(중첩/오염으로 생긴 잔존물 포함)도 제거해야 `-B` 재생성이 가능하다.
-        subprocess.run(["git", "worktree", "prune"], cwd=str(root), capture_output=True)
+        subprocess.run([_GIT, "worktree", "prune"], cwd=str(root), capture_output=True)  # nosec B603 # 인자 목록 실행(shell 미사용) · 실행 파일은 절대 경로 · 사용자 값은 인자 하나로만 전달
         for stale in self._worktrees_to_remove(root, path, self.branch_name(proposal_id)):
             subprocess.run(
-                ["git", "worktree", "remove", "--force", stale],
+                [_GIT, "worktree", "remove", "--force", stale],
                 cwd=str(root), capture_output=True,
-            )
+            )  # nosec B603 # 인자 목록 실행(shell 미사용) · 실행 파일은 절대 경로 · 사용자 값은 인자 하나로만 전달
 
         # Use -B to force-reset branch if it already exists
         result = subprocess.run(
-            ["git", "worktree", "add", "-B", self.branch_name(proposal_id), str(path), "HEAD"],
+            [_GIT, "worktree", "add", "-B", self.branch_name(proposal_id), str(path), "HEAD"],
             cwd=str(root),
             capture_output=True,
             text=True,
-        )
+        )  # nosec B603 # 인자 목록 실행(shell 미사용) · 실행 파일은 절대 경로 · 사용자 값은 인자 하나로만 전달
         if result.returncode != 0:
             raise RuntimeError(f"git worktree add failed: {result.stderr.strip()}")
 
@@ -240,17 +243,17 @@ class SandboxManager:
 
         if path.exists():
             subprocess.run(
-                ["git", "worktree", "remove", "--force", str(path)],
+                [_GIT, "worktree", "remove", "--force", str(path)],
                 cwd=str(root),
                 capture_output=True,
-            )
+            )  # nosec B603 # 인자 목록 실행(shell 미사용) · 실행 파일은 절대 경로 · 사용자 값은 인자 하나로만 전달
 
         # 브랜치 삭제 (없으면 무시)
         subprocess.run(
-            ["git", "branch", "-D", self.branch_name(proposal_id)],
+            [_GIT, "branch", "-D", self.branch_name(proposal_id)],
             cwd=str(root),
             capture_output=True,
-        )
+        )  # nosec B603 # 인자 목록 실행(shell 미사용) · 실행 파일은 절대 경로 · 사용자 값은 인자 하나로만 전달
 
         SmartLogger.log("INFO", f"Worktree removed: {proposal_id}",
                         category="proposal_lifecycle.sandbox.removed",
@@ -260,13 +263,13 @@ class SandboxManager:
         """샌드박스 브랜치를 대상 프로젝트의 현재 브랜치에 머지."""
         root = self._resolve_root(project_root)
         result = subprocess.run(
-            ["git", *_IDENTITY,
+            [_GIT, *_IDENTITY,
              "merge", "--no-ff", self.branch_name(proposal_id),
              "-m", f"Accept {proposal_id}"],
             cwd=str(root),
             capture_output=True,
             text=True,
-        )
+        )  # nosec B603 # 인자 목록 실행(shell 미사용) · 실행 파일은 절대 경로 · 사용자 값은 인자 하나로만 전달
         if result.returncode != 0:
             return MergeResult(success=False, error=result.stderr.strip())
 
@@ -279,10 +282,10 @@ class SandboxManager:
         """머지 롤백 (보상 트랜잭션)."""
         root = self._resolve_root(project_root)
         subprocess.run(
-            ["git", "reset", "--merge"],
+            [_GIT, "reset", "--merge"],
             cwd=str(root),
             capture_output=True,
-        )
+        )  # nosec B603 # 인자 목록 실행(shell 미사용) · 실행 파일은 절대 경로 · 사용자 값은 인자 하나로만 전달
         SmartLogger.log("WARN", f"Merge reset (compensating): {proposal_id}",
                         category="proposal_lifecycle.merge.reset",
                         params={"proposalId": proposal_id})
@@ -295,20 +298,20 @@ class SandboxManager:
         """
         root = self._resolve_root(project_root)
         find = subprocess.run(
-            ["git", "log", "--grep", f"Accept {proposal_id}", "--format=%H", "-n", "1"],
+            [_GIT, "log", "--grep", f"Accept {proposal_id}", "--format=%H", "-n", "1"],
             cwd=str(root), capture_output=True, text=True,
-        )
+        )  # nosec B603 # 인자 목록 실행(shell 미사용) · 실행 파일은 절대 경로 · 사용자 값은 인자 하나로만 전달
         sha = (find.stdout or "").strip()
         if not sha:
             return MergeResult(success=True, error="머지 커밋을 찾지 못함 (이미 정리됨)")
 
         result = subprocess.run(
-            ["git", *_IDENTITY, "revert", "-m", "1", "--no-edit", sha],
+            [_GIT, *_IDENTITY, "revert", "-m", "1", "--no-edit", sha],
             cwd=str(root), capture_output=True, text=True,
-        )
+        )  # nosec B603 # 인자 목록 실행(shell 미사용) · 실행 파일은 절대 경로 · 사용자 값은 인자 하나로만 전달
         if result.returncode != 0:
             # 충돌 시 revert 중단
-            subprocess.run(["git", "revert", "--abort"], cwd=str(root), capture_output=True)
+            subprocess.run([_GIT, "revert", "--abort"], cwd=str(root), capture_output=True)  # nosec B603 # 인자 목록 실행(shell 미사용) · 실행 파일은 절대 경로 · 사용자 값은 인자 하나로만 전달
             return MergeResult(success=False, error=result.stderr.strip() or "git revert 실패")
 
         SmartLogger.log("INFO", f"Merge reverted (revoke): {proposal_id} ({sha[:8]})",
@@ -322,10 +325,10 @@ class SandboxManager:
         path = self.worktree_path(proposal_id, project_root)
         if path.exists():
             subprocess.run(
-                ["git", "worktree", "remove", "--force", str(path)],
+                [_GIT, "worktree", "remove", "--force", str(path)],
                 cwd=str(root),
                 capture_output=True,
-            )
+            )  # nosec B603 # 인자 목록 실행(shell 미사용) · 실행 파일은 절대 경로 · 사용자 값은 인자 하나로만 전달
         SmartLogger.log("INFO", f"Worktree cleanup done: {proposal_id}",
                         category="proposal_lifecycle.sandbox.cleanup",
                         params={"proposalId": proposal_id})
@@ -334,9 +337,9 @@ class SandboxManager:
         """고아 Worktree 정리."""
         root = self._resolve_root(project_root)
         subprocess.run(
-            ["git", "worktree", "prune"],
+            [_GIT, "worktree", "prune"],
             cwd=str(root),
             capture_output=True,
-        )
+        )  # nosec B603 # 인자 목록 실행(shell 미사용) · 실행 파일은 절대 경로 · 사용자 값은 인자 하나로만 전달
         SmartLogger.log("INFO", "git worktree prune done",
                         category="proposal_lifecycle.sandbox.prune", params={})

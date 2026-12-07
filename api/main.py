@@ -170,7 +170,7 @@ async def lifespan(app: FastAPI):
             try:
                 sm.prune_dead_worktrees(_root)
             except Exception:  # noqa: BLE001 — 개별 프로젝트 prune 실패는 무시
-                pass
+                logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
     except Exception as e:  # noqa: BLE001
         SmartLogger.log(
             "WARN",
@@ -413,7 +413,7 @@ async def neo4j_override_middleware(request: Request, call_next):
                 already_published=getattr(request.state, "collab_published", False),
             )
         except Exception:
-            pass
+            logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
         return response
     finally:
         set_override(None)
@@ -619,7 +619,7 @@ load_extensions(app)
 if __name__ == "__main__":
     import uvicorn
 
-    HOST = os.getenv("API_HOST", "0.0.0.0")
+    HOST = os.getenv("API_HOST", "0.0.0.0")  # nosec B104 # 컨테이너 안에서만 듣는다 · 밖으로는 nginx 프록시만 연다(API_HOST 로 바꿀 수 있음)
     PORT = int(os.getenv("API_PORT", 8000))
 
     SmartLogger.log("INFO", "Starting API", category="api.main", params={"host": HOST, "port": PORT})

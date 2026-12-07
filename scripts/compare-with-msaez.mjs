@@ -49,7 +49,7 @@ const canvas = {
 }
 const { rootModel, modelForElements } = new CodeGeneratorCore({ canvas }).convertModelForCodeGen(model, {})
 
-const res = await fetch('http://127.0.0.1:8000/api/code-templates/sets/template-poscodx/files')
+const res = await fetch('http://127.0.0.1:8000/api/code-templates/sets/template-poscodx/files')  // nosemgrep: react-insecure-request — 개발 PC 의 로컬 API 와 비교하는 스크립트(배포물 아님)
 const { files: templates } = await res.json()
 const ctx = { boundedContexts: rootModel.boundedContexts, options: { serviceId: 'sample' }, currentTimestamp: 'TS' }
 

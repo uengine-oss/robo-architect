@@ -1,4 +1,5 @@
 from __future__ import annotations
+import logging
 
 import asyncio
 import json
@@ -536,7 +537,7 @@ If no properties are available, only then use empty fieldValues {{}}."""
                         + bl_block
                     )
         except Exception:
-            pass  # fall back to non-boosted prompt
+            logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)  # fall back to non-boosted prompt
 
     # LLM 호출
     try:
@@ -972,7 +973,7 @@ async def generate_gwt_phase(ctx: IngestionWorkflowContext) -> AsyncGenerator[Pr
             for rec in _emits_result:
                 _cmd_emits_cache.setdefault(rec["cmdId"], []).append(dict(rec["evt"]))
     except Exception:
-        pass  # fallback to events_by_agg below
+        logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)  # fallback to events_by_agg below
 
     for bc in ctx.bounded_contexts:
         bc_id = bc.get("id") if isinstance(bc, dict) else getattr(bc, "id", None)

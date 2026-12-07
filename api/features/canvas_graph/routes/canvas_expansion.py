@@ -1,4 +1,5 @@
 from __future__ import annotations
+import logging
 
 import json
 from typing import Any
@@ -85,7 +86,7 @@ def _to_jsonable(value: Any, _seen: set[int] | None = None) -> Any:
             return value.isoformat()
     except Exception:
         # If datetime isn't usable for any reason, continue with other strategies.
-        pass
+        logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
 
     # Neo4j temporal types (neo4j.time.DateTime, Date, Time, Duration, etc.)
     iso_format = getattr(value, "iso_format", None)
@@ -93,7 +94,7 @@ def _to_jsonable(value: Any, _seen: set[int] | None = None) -> Any:
         try:
             return iso_format()
         except Exception:
-            pass
+            logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
 
     to_native = getattr(value, "to_native", None)
     if callable(to_native):
@@ -102,7 +103,7 @@ def _to_jsonable(value: Any, _seen: set[int] | None = None) -> Any:
             iso = getattr(native, "isoformat", None)
             return iso() if callable(iso) else str(native)
         except Exception:
-            pass
+            logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
 
     # Fallback: stringify unknown values rather than failing serialization.
     return str(value)
@@ -371,7 +372,7 @@ async def generate_component_wireframe(node_id: str, request: Request) -> dict[s
     try:
         body = await request.json()
     except Exception:
-        pass
+        logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
     display_lang = body.get("display_language", "ko")
 
     lang_instruction = (

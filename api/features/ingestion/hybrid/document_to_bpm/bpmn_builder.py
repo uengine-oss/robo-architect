@@ -6,6 +6,7 @@ out of scope for v0.1.
 """
 
 from __future__ import annotations
+import logging
 
 import re
 
@@ -38,7 +39,7 @@ def build_bpmn_xml(skeleton: BpmSkeleton) -> str:
         except Exception:
             # Layout is best-effort; never fail ingestion over a diagram. Fall
             # back to the linear render (gateways still persist as graph nodes).
-            pass
+            logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
 
     actors = skeleton.actors or []
     tasks = sorted(skeleton.tasks, key=lambda t: t.sequence_index)

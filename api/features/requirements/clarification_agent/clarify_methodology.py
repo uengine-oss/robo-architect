@@ -12,6 +12,7 @@ summary so the feature still works.
 """
 
 from __future__ import annotations
+import logging
 
 from pathlib import Path
 
@@ -50,6 +51,7 @@ def _load_skill_markdown() -> tuple[str, str | None]:
             if p.is_file():
                 return p.read_text(encoding="utf-8"), str(p)
         except Exception:  # noqa: BLE001
+            logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
             continue
     return _FALLBACK_SKILL_MARKDOWN, None
 

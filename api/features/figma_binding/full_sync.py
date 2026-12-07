@@ -14,6 +14,7 @@ See specs/020-figma-sync-recovery/plan.md § Phase 3 (US1) and research.md D2/D4
 """
 
 from __future__ import annotations
+import logging
 
 import asyncio
 import json
@@ -281,7 +282,7 @@ async def _process_one_ui(
             repository.mark_ui_sync_failed(ui_id, error_ko=err)
             repository.update_ui_sync_binding_file_key(ui_id, binding_file_key)
         except Exception:
-            pass
+            logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
         summary["failures"] += 1
         return
 
@@ -335,7 +336,7 @@ async def _process_one_ui(
                 )
                 repository.update_ui_sync_binding_file_key(ui_id, binding_file_key)
             except Exception:
-                pass
+                logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
             await on_event(
                 "ui_pushed",
                 {
@@ -352,7 +353,7 @@ async def _process_one_ui(
                 repository.mark_ui_sync_failed(ui_id, error_ko=err)
                 repository.update_ui_sync_binding_file_key(ui_id, binding_file_key)
             except Exception:
-                pass
+                logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
             await on_event(
                 "ui_failed",
                 {"runId": run_id, "uiId": ui_id, "displayName": display_name, "lastErrorKr": err},
@@ -378,5 +379,5 @@ async def _process_one_ui(
             repository.mark_ui_sync_failed(ui_id, error_ko=f"내부 오류: {e}")
             repository.update_ui_sync_binding_file_key(ui_id, binding_file_key)
         except Exception:
-            pass
+            logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
         summary["failures"] += 1

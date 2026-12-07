@@ -1,4 +1,5 @@
 from __future__ import annotations
+import logging
 
 import asyncio
 from typing import Any, AsyncGenerator
@@ -131,7 +132,7 @@ async def _create_user_story_with_verification(
         try:
             setattr(us, "role", role)
         except Exception:
-            pass
+            logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
     
     # Skip if action is still empty
     if not action:
@@ -767,7 +768,7 @@ async def extract_user_stories_phase(ctx: IngestionWorkflowContext) -> AsyncGene
                             elif hasattr(story, "copy"):
                                 story = story.copy(update={"id": new_id})
                     except Exception:
-                        pass
+                        logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
             
             return i, stories, retry_count
         
@@ -946,7 +947,7 @@ async def extract_user_stories_phase(ctx: IngestionWorkflowContext) -> AsyncGene
                     },
                 )
             except Exception:
-                pass
+                logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
 
         user_stories = consolidated
         
@@ -983,7 +984,7 @@ async def extract_user_stories_phase(ctx: IngestionWorkflowContext) -> AsyncGene
                             from api.features.ingestion.ingestion_contracts import GeneratedUserStory
                             us = GeneratedUserStory(**story_dict)
                         except Exception:
-                            pass
+                            logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
             
             # Skip if action is still empty
             if not action:
@@ -1061,7 +1062,7 @@ async def extract_user_stories_phase(ctx: IngestionWorkflowContext) -> AsyncGene
                 try:
                     setattr(us, "role", role)
                 except Exception:
-                    pass
+                    logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
             ui_desc = ensure_nonempty_ui_description(
                 role,
                 action,

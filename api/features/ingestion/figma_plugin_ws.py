@@ -7,6 +7,7 @@ which are relayed to the connected plugin.
 """
 
 from __future__ import annotations
+import logging
 
 import asyncio
 import json
@@ -76,7 +77,7 @@ async def _register(file_key: str, ws: WebSocket) -> None:
             try:
                 await old.close()
             except Exception:
-                pass
+                logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
         _connections[file_key] = ws
     SmartLogger.log("INFO", f"Figma plugin registered: {file_key}", category="figma_plugin.register")
 

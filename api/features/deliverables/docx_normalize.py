@@ -48,7 +48,7 @@ import io
 import os
 import re
 import shutil
-import subprocess
+import subprocess  # nosec B404 # 인자 목록 실행만 쓴다(shell=True 없음)
 import tempfile
 import zipfile
 from typing import Any
@@ -181,7 +181,7 @@ def normalize_docx(data: bytes, *, timeout_s: int | None = None) -> bytes:
             in_path,
         ]
         try:
-            proc = subprocess.run(cmd, env=env, capture_output=True, timeout=timeout)
+            proc = subprocess.run(cmd, env=env, capture_output=True, timeout=timeout)  # nosec B603 # 인자 목록 실행(shell 미사용) · 실행 파일은 절대 경로 · 사용자 값은 인자 하나로만 전달
         except subprocess.TimeoutExpired as exc:
             raise DocxNormalizeFailed(f"변환 시간 초과({timeout}초)") from exc
 

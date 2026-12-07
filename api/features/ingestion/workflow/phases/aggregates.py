@@ -1,4 +1,5 @@
 from __future__ import annotations
+import logging
 
 import asyncio
 import time
@@ -220,7 +221,7 @@ async def _create_aggregate_with_links(
                             "items": getattr(e, "items", []) or []
                         })
     except Exception as e:
-        pass
+        logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
     
     vo_list = []
     try:
@@ -274,7 +275,7 @@ async def _create_aggregate_with_links(
                             "fields": fields_dicts
                         })
     except Exception as e:
-        pass
+        logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
     
     try:
         root_entity = getattr(agg, "root_entity", None) or agg_name
@@ -312,7 +313,7 @@ async def _create_aggregate_with_links(
                 try:
                     await asyncio.gather(*batch, return_exceptions=True)
                 except Exception:
-                    pass  # Individual failures are ignored
+                    logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)  # Individual failures are ignored
 
         linked_event_count = 0
         covered_names = _covered_event_names_from_agg(agg)
@@ -331,7 +332,7 @@ async def _create_aggregate_with_links(
                     )
                     linked_event_count += 1
                 except Exception:
-                    pass
+                    logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
 
         # ── SCOPE_EVENT 0건 경고 ──────────────────────────────────
         if covered_names and linked_event_count == 0:
@@ -416,7 +417,7 @@ async def extract_aggregates_phase(ctx: IngestionWorkflowContext) -> AsyncGenera
                 if _bl_block:
                     breakdowns_text = (breakdowns_text or "") + _bl_block
             except Exception:
-                pass  # fall back to US-text-only prompt
+                logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)  # fall back to US-text-only prompt
 
         bc_events_list = _bc_events_as_list(ctx, us_id_set)
         bc_events_text = _events_to_prompt_lines(bc_events_list)
@@ -613,7 +614,7 @@ async def extract_aggregates_phase(ctx: IngestionWorkflowContext) -> AsyncGenera
                     try:
                         keep.covered_event_names = merged_covered
                     except Exception:
-                        pass
+                        logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
                     # Merge user_story_ids
                     keep_us = set(getattr(keep, "user_story_ids", []) or [])
                     new_us = set(getattr(agg, "user_story_ids", []) or [])
@@ -621,7 +622,7 @@ async def extract_aggregates_phase(ctx: IngestionWorkflowContext) -> AsyncGenera
                     try:
                         keep.user_story_ids = merged_us
                     except Exception:
-                        pass
+                        logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
                 else:
                     seen_names[agg_name] = agg
             aggregates = list(seen_names.values())
@@ -683,7 +684,7 @@ async def extract_aggregates_phase(ctx: IngestionWorkflowContext) -> AsyncGenera
                         try:
                             vo.referenced_aggregate_name = None
                         except Exception:
-                            pass
+                            logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
         
         all_aggregates[bc_id] = aggregates
 
@@ -909,7 +910,7 @@ async def extract_aggregates_phase(ctx: IngestionWorkflowContext) -> AsyncGenera
                         try:
                             setattr(keep_agg, "user_story_ids", merged_ids)
                         except Exception:
-                            pass
+                            logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
 
             # 3) ctx에서 흡수 Aggregate 제거
             if bc_id in all_aggregates:

@@ -1,4 +1,5 @@
 from __future__ import annotations
+import logging
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
@@ -83,7 +84,7 @@ async def implement_proposal(proposal_id: str, body: ImplementRequest, request: 
         try:
             sm.remove_worktree(proposal_id, prev_root)
         except Exception:
-            pass
+            logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
         with get_session() as session:
             session.run(
                 "MATCH (p:Proposal {id: $id}) SET p.status = 'SUBMITTED', p.sandboxStatus = null, "

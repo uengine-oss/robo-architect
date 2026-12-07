@@ -3,6 +3,7 @@ Event Storming Nodes: aggregate extraction + approval
 """
 
 from __future__ import annotations
+import logging
 
 import time
 from typing import Any, Dict
@@ -43,12 +44,12 @@ def extract_aggregates_node(state: EventStormingState) -> Dict[str, Any]:
         try:
             current_bc.id = fallback
         except Exception:
-            pass
+            logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
         if not getattr(current_bc, "key", None):
             try:
                 current_bc.key = fallback
             except Exception:
-                pass
+                logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
     llm = get_llm()
 
     # Get breakdowns for this BC
@@ -143,12 +144,12 @@ def extract_aggregates_node(state: EventStormingState) -> Dict[str, Any]:
             try:
                 a.key = f"{bc_key_value}.{slugify(a.name)}"
             except Exception:
-                pass
+                logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
         if not getattr(a, "id", None):
             try:
                 a.id = getattr(a, "key", None) or f"{bc_key_value}.{slugify(a.name)}"
             except Exception:
-                pass
+                logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
 
     # Validate and fix Value Object references
     # Collect all existing aggregate names (from other BCs and current BC)
@@ -179,7 +180,7 @@ def extract_aggregates_node(state: EventStormingState) -> Dict[str, Any]:
                     try:
                         vo.referenced_aggregate_name = None
                     except Exception:
-                        pass
+                        logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
                     SmartLogger.log(
                         "WARNING",
                         f"Removed invalid Aggregate reference in {current_bc.name}.{agg.name}",

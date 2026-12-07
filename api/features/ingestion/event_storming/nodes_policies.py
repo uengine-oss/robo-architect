@@ -3,6 +3,7 @@ Event Storming Nodes: policy identification + approval
 """
 
 from __future__ import annotations
+import logging
 
 import time
 from typing import Any, Dict
@@ -118,12 +119,12 @@ def identify_policies_node(state: EventStormingState) -> Dict[str, Any]:
             try:
                 p.key = f"{slugify(target)}.{slugify(p.name)}"
             except Exception:
-                pass
+                logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
         if not getattr(p, "id", None):
             try:
                 p.id = getattr(p, "key", None) or f"{slugify(target)}.{slugify(p.name)}"
             except Exception:
-                pass
+                logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
 
         # GWT will be generated in generate_gwt_node after all commands/events/policies are created
 

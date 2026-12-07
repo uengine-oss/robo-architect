@@ -7,7 +7,8 @@ sections later overlay their results onto the same dict.
 from __future__ import annotations
 
 import re
-import subprocess
+import shutil
+import subprocess  # nosec B404 # 인자 목록 실행만 쓴다(shell=True 없음)
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Iterable, Optional
@@ -42,13 +43,13 @@ _ROLE_RE = re.compile(r"As an?\s+([^,]+?)(?:,| I |\s*$)", re.IGNORECASE)
 def _short_git_sha() -> str:
     try:
         result = subprocess.run(
-            ["git", "rev-parse", "--short", "HEAD"],
+            [shutil.which("git") or "/usr/bin/git", "rev-parse", "--short", "HEAD"],
             capture_output=True,
             text=True,
             timeout=2,
             cwd=Path(__file__).resolve().parents[4],
             check=False,
-        )
+        )  # nosec B603 # 인자 목록 실행(shell 미사용) · 실행 파일은 절대 경로 · 사용자 값은 인자 하나로만 전달
         sha = (result.stdout or "").strip()
         return sha if result.returncode == 0 else ""
     except Exception:

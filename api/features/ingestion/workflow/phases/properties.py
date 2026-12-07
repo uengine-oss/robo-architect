@@ -1,4 +1,5 @@
 from __future__ import annotations
+import logging
 
 import asyncio
 import re
@@ -111,6 +112,7 @@ def _dedupe_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         try:
             k = (str(r.get("parentType") or ""), str(r.get("parentId") or ""), str(r.get("name") or ""))
         except Exception:
+            logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
             continue
         if not all(k):
             continue

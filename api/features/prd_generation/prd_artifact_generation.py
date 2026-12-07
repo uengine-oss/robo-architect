@@ -1318,7 +1318,7 @@ For EACH ReadModel in BC spec:
 - **No Partial Implementation** - Don't skip any element from BC spec
 - **Complete API Endpoints** - Every Command and ReadModel MUST have a REST API endpoint
 - This rule provides **tech stack specific** guidance. BC-specific requirements are in `specs/{{bc_name}}/index.md`.
-"""
+"""  # nosec B608 # SQL 아님 — 마크다운 문서 틀(PRD · 규칙 파일) 문구
 
 
 def _get_tech_stack_implementation_guidelines(config: TechStackConfig) -> str:
@@ -1911,7 +1911,7 @@ For EACH ReadModel in BC spec:
 - **DDD Principles**: `.claude/skills/ddd-principles.md` - DDD patterns and BC boundaries
 - **Event Storming Implementation**: `.claude/skills/eventstorming-implementation.md` - Sticker-to-code mapping
 - **GWT Test Generation**: `.claude/skills/gwt-test-generation.md` - GWT test patterns
-"""
+"""  # nosec B608 # SQL 아님 — 마크다운 문서 틀(PRD · 규칙 파일) 문구
 
 
 def generate_claude_skill_frontend(config: TechStackConfig) -> str:
@@ -2356,7 +2356,7 @@ For each UI wireframe:
 - **Always start with main page** - It provides the foundation for all BC features
 - **Add BC features one by one** - Don't try to implement all BCs at once
 - **Wireframe templates are in BC specs**, not in this Frontend-PRD
-"""
+"""  # nosec B608 # SQL 아님 — 마크다운 문서 틀(PRD · 규칙 파일) 문구
     
     return prd
 
@@ -2501,7 +2501,7 @@ For EACH UI Wireframe in BC spec:
 - **100% Coverage Required** - Every Command and ReadModel in BC spec MUST be implemented
 - **No Partial Implementation** - Don't skip any Command or ReadModel
 - **Complete UI-API Connection** - Every UI element MUST be connected to backend API
-"""
+"""  # nosec B608 # SQL 아님 — 마크다운 문서 틀(PRD · 규칙 파일) 문구
 
 
 # ============================================================================

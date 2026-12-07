@@ -3,6 +3,7 @@ Event Storming Nodes: command extraction
 """
 
 from __future__ import annotations
+import logging
 
 import time
 from typing import Any, Dict
@@ -104,12 +105,12 @@ def extract_commands_node(state: EventStormingState) -> Dict[str, Any]:
                     try:
                         c.key = f"{agg_key_value}.{slugify(c.name)}"
                     except Exception:
-                        pass
+                        logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
                 if not getattr(c, "id", None):
                     try:
                         c.id = getattr(c, "key", None) or f"{agg_key_value}.{slugify(c.name)}"
                     except Exception:
-                        pass
+                        logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
                 
                 # GWT will be generated in generate_gwt_node after all commands/events are created
             command_candidates[agg.id] = cmds

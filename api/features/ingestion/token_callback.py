@@ -20,6 +20,7 @@ call itself, which is a much worse user experience than a missing chip).
 """
 
 from __future__ import annotations
+import logging
 
 import asyncio
 import time
@@ -78,7 +79,7 @@ class IngestionTokenCallback(BaseCallbackHandler):
         except asyncio.CancelledError:
             raise
         except Exception:  # noqa: BLE001 — gate never aborts the call on a check error
-            pass
+            logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
 
     def on_chat_model_start(self, serialized: Any, messages: Any, **kwargs: Any) -> None:  # type: ignore[override]
         # Some LangChain versions route chat models through this hook instead.
@@ -123,7 +124,7 @@ class IngestionTokenCallback(BaseCallbackHandler):
                 if total and int(total) > 0:
                     return {"total": int(total), "approximate": False}
         except Exception:  # noqa: BLE001
-            pass
+            logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
 
         # Path 2: AIMessage.usage_metadata (LangChain v0.2+ standardized).
         try:
@@ -153,7 +154,7 @@ class IngestionTokenCallback(BaseCallbackHandler):
                             if total and int(total) > 0:
                                 return {"total": int(total), "approximate": False}
         except Exception:  # noqa: BLE001
-            pass
+            logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
 
         # Path 3: fallback. We don't have prompt text here (LangChain hides it
         # in `on_llm_start`), so we approximate from the response text alone
@@ -194,7 +195,7 @@ class IngestionTokenCallback(BaseCallbackHandler):
                     str(c.get("text", c)) if isinstance(c, dict) else str(c) for c in content
                 )
         except Exception:  # noqa: BLE001
-            pass
+            logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
         return ""
 
     def _tiktoken_count(self, text: str) -> int | None:

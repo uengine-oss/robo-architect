@@ -8,6 +8,7 @@
 """
 
 from __future__ import annotations
+import logging
 
 import json
 from typing import AsyncGenerator, Optional
@@ -84,7 +85,7 @@ def set_proposal_context(proposal_id: str) -> dict:
                 if isinstance(e, dict) and e.get("entityTitle")
             ]
     except Exception:
-        pass
+        logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
     _proposal_ctx = ctx
     return ctx
 

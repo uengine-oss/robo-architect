@@ -8,6 +8,7 @@
 """
 
 from __future__ import annotations
+import logging
 
 from langchain_core.messages import HumanMessage
 
@@ -63,7 +64,7 @@ def _load_ui_context(ui_node_id: str) -> dict | None:
                                     id=ctx["attachedToId"]).single()
                     ctx["multiple"] = m["m"] if m else None
             except Exception:  # noqa: BLE001 — 재료가 없으면 예전처럼 만든다
-                pass
+                logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
     return ctx
 
 

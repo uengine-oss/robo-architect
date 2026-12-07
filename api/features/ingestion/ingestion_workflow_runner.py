@@ -22,6 +22,7 @@ Event Modeling 기반 체인:
 """
 
 from __future__ import annotations
+import logging
 
 from typing import AsyncGenerator, Optional
 
@@ -196,7 +197,7 @@ async def _run_phase(session, ctx, phase_gen, pause_sync_target: str | None):
                     session.current_phase = str(phase_value)
                     phase_label_for_log = session.current_phase
         except Exception:  # noqa: BLE001
-            pass
+            logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
 
         if getattr(session, "is_cancelled", False):
             # Suspend ack: flip to "suspended" before emitting the final event.
@@ -235,7 +236,7 @@ async def _run_phase(session, ctx, phase_gen, pause_sync_target: str | None):
             },
         )
     except Exception:  # noqa: BLE001
-        pass
+        logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
 
 
 def _augment_event(session: IngestionSession, ev: ProgressEvent) -> ProgressEvent:
@@ -302,9 +303,9 @@ def _augment_event(session: IngestionSession, ev: ProgressEvent) -> ProgressEven
                     try:
                         ev.data = _data
                     except Exception:  # noqa: BLE001
-                        pass
+                        logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
         except Exception:  # noqa: BLE001 — 기록이 스트림을 막지 않는다
-            pass
+            logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
 
     # ProgressEvent fields are dataclass-style; we attach tokens / suspendState
     # via dataclasses.replace if those fields exist, else as attributes.
@@ -319,7 +320,7 @@ def _augment_event(session: IngestionSession, ev: ProgressEvent) -> ProgressEven
             if updates:
                 ev = replace(ev, **updates)
     except Exception:  # noqa: BLE001 — best-effort; never break the stream
-        pass
+        logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
 
     # Setattr fallback for non-dataclass / pydantic event types — frontend
     # only cares about these as JSON-serialized fields, so attribute storage
@@ -328,11 +329,11 @@ def _augment_event(session: IngestionSession, ev: ProgressEvent) -> ProgressEven
         if tokens_block is not None and getattr(ev, "tokens", None) != tokens_block:
             object.__setattr__(ev, "tokens", tokens_block) if False else setattr(ev, "tokens", tokens_block)
     except Exception:
-        pass
+        logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
     try:
         setattr(ev, "suspendState", suspend_state)
     except Exception:
-        pass
+        logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
 
     session.last_progress_emit_at = time.time()
     return ev
@@ -376,7 +377,7 @@ async def run_ingestion_workflow(session: IngestionSession, content: str) -> Asy
             # 요약의 숫자가 같은 판을 가리킨다.
             retry_stats_reset()
         except Exception:  # noqa: BLE001
-            pass
+            logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
 
         SmartLogger.log(
             "INFO",
@@ -1139,4 +1140,4 @@ async def run_ingestion_workflow(session: IngestionSession, content: str) -> Asy
         try:
             reset_current_session(_session_token)
         except Exception:  # noqa: BLE001
-            pass
+            logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)

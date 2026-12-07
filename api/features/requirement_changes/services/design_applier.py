@@ -1,4 +1,5 @@
 from __future__ import annotations
+import logging
 
 import asyncio
 import json
@@ -464,7 +465,7 @@ async def _generate_struct_diff_json(
         try:
             return json.loads(m.group())
         except Exception:
-            pass
+            logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
     return None
 
 
@@ -605,7 +606,7 @@ def _build_ops_text_only(
                 if isinstance(parsed, list):
                     return [str(x) for x in parsed]
             except Exception:
-                pass
+                logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
             return [line.strip() for line in v.splitlines() if line.strip()]
 
         old_list = _to_list(before_text)

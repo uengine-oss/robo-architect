@@ -7,6 +7,7 @@ Two surfaces:
 """
 
 from __future__ import annotations
+import logging
 
 from typing import Any
 
@@ -63,7 +64,7 @@ async def html_edit(ui_node_id: str, req: Request) -> dict[str, Any]:
     try:
         body = await req.json()
     except Exception:
-        pass
+        logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
     instruction = (body.get("instruction") or "").strip()
     display_lang = body.get("display_language", "ko")
 
