@@ -110,3 +110,73 @@ class AuthGuardMiddleware(BaseHTTPMiddleware):
 
         request.state.auth_claims = claims
         return await call_next(request)
+
+
+# ── 웹소켓 ─────────────────────────────────────────────────────────────────────
+#
+# 위 `AuthGuardMiddleware` 는 `BaseHTTPMiddleware` 라 **HTTP 만 본다** — 웹소켓은 검사 없이
+# 지나간다. 2026-12-07 SAST 점검에서 `/api/claude-code/terminal` 이 토큰 없이 열리는 것을
+# 예행 스택에서 확인했다(서버 오류 추적이 그대로 나가고, 연결마다 API 프로세스가 fork 됨).
+# 그래서 웹소켓은 순수 ASGI 로 따로 막는다.
+#
+# 토큰은 **`Sec-WebSocket-Protocol` 머리글**로 받는다: `["robo.bearer", "<토큰>"]`.
+# 브라우저 WebSocket 은 Authorization 머리글을 못 붙이고, 쿼리에 넣으면 nginx 접근 기록에
+# 토큰이 남는다. 서버는 수락할 때 `robo.bearer` 를 골랐다고 답해야 브라우저가 연결을 유지한다 —
+# 그 답은 여기서 붙인다(라우트가 `accept()` 만 불러도 된다).
+
+WS_BEARER_PROTOCOL = "robo.bearer"
+
+
+def _ws_token(scope) -> str | None:
+    protos = list(scope.get("subprotocols") or [])
+    if WS_BEARER_PROTOCOL in protos:
+        i = protos.index(WS_BEARER_PROTOCOL)
+        if i + 1 < len(protos) and protos[i + 1]:
+            return protos[i + 1]
+    return None
+
+
+class WebSocketAuthGuard:
+    """기업 모드에서 토큰 없는 웹소켓을 수락 전에 닫는다(브라우저에는 연결 실패로 보인다)."""
+
+    def __init__(self, app) -> None:
+        self.app = app
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope.get("type") != "websocket" or not auth_enforced() or _is_open(scope.get("path", "")):
+            await self.app(scope, receive, send)
+            return
+
+        path = scope.get("path", "")
+        reason = None
+        try:
+            claims = verify_token(_ws_token(scope))
+        except AuthorityUnavailable:
+            claims, reason = None, "authority_unavailable"
+        except TokenError as exc:
+            claims, reason = None, str(exc)
+        if claims is not None:
+            if not claims.get("approved"):
+                reason = "not_approved"
+            elif claims.get("scope") and not (
+                claims.get("scope") == "figma-plugin" and path.startswith("/ws/figma-plugin")
+            ):
+                reason = "scope"
+        if reason:
+            SmartLogger.log(
+                "INFO", "인증되지 않은 웹소켓을 막았다.",
+                category="auth.guard.ws_denied",
+                params={"path": path, "reason": reason},
+            )
+            await send({"type": "websocket.close", "code": 1008})
+            return
+
+        scope.setdefault("state", {})["auth_claims"] = claims
+        offered = WS_BEARER_PROTOCOL in (scope.get("subprotocols") or [])
+
+        async def send_with_protocol(message):
+            if offered and message.get("type") == "websocket.accept" and not message.get("subprotocol"):
+                message = {**message, "subprotocol": WS_BEARER_PROTOCOL}
+            await send(message)
+
+        await self.app(scope, receive, send_with_protocol)

@@ -22,6 +22,37 @@ MAX_FILE_BYTES = 2 * 1024 * 1024  # 2 MiB cap per FR-014
 BINARY_SNIFF_BYTES = 8 * 1024
 
 
+def _workspace_bases() -> list[str]:
+    raw = os.getenv("ROBO_WORKSPACE_BASE") or ""
+    return [os.path.realpath(os.path.expanduser(b.strip())) for b in raw.split(",") if b.strip()]
+
+
+def check_workspace_root(root: str) -> str:
+    """화면이 보낸 작업 공간 폴더(`root` · `workdir` · `project_path`)를 서버가 허락한 곳으로 묶는다.
+
+    `resolve_under_root` 는 `root` **아래**로만 묶는데 `root` 자체는 화면이 정한다 — `root=/` 면
+    컨테이너 전체가 열린다(2026-12-07 점검: 승인된 사용자가 `/etc/hostname` 을 읽고 `/` 를 나열).
+
+        ROBO_WORKSPACE_BASE   쉼표 목록. 있으면 root 는 그 아래여야 한다.
+                              비었을 때: 로컬 데스크톱(로그인 강제 아님)은 지금처럼 · 서버 배포는 막는다.
+
+    허락된 실제 경로(realpath)를 돌려준다. 아니면 403.
+    """
+    real = os.path.realpath(os.path.expanduser(root or ""))
+    bases = _workspace_bases()
+    if not bases:
+        from api.platform.identity.auth_guard import auth_enforced  # noqa: PLC0415
+        if not auth_enforced():
+            return real
+        logger.warning("claude_code.workspace.root_denied", extra={"root": root, "reason": "no_base"})
+        raise HTTPException(status_code=403, detail="이 서버에는 작업 공간 폴더(ROBO_WORKSPACE_BASE)가 정해져 있지 않습니다.")
+    for base in bases:
+        if real == base or real.startswith(base.rstrip(os.sep) + os.sep):
+            return real
+    logger.warning("claude_code.workspace.root_denied", extra={"root": root, "reason": "outside_base"})
+    raise HTTPException(status_code=403, detail="허락된 작업 공간 폴더 밖입니다.")
+
+
 def resolve_under_root(root: str, path: str) -> str:
     """
     Sandbox check + path resolution.
@@ -49,7 +80,7 @@ def resolve_under_root(root: str, path: str) -> str:
         )
         raise HTTPException(status_code=400, detail="path escapes project root")
 
-    real_root = os.path.realpath(os.path.expanduser(root))
+    real_root = check_workspace_root(root)
     if not os.path.isdir(real_root):
         raise HTTPException(status_code=400, detail="root is not a directory")
 

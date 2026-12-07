@@ -6,6 +6,7 @@ import { WebLinksAddon } from '@xterm/addon-web-links'
 import { WebglAddon } from '@xterm/addon-webgl'
 import '@xterm/xterm/css/xterm.css'
 import { useThemeStore } from '@/app/theme.store'
+import { useAuthStore } from '@/features/auth/auth.store'
 import { XTERM_THEMES } from './xterm-themes.js'
 import { sendWhenReady as gateSendWhenReady, DEFAULT_MIN_DELAY_MS } from '../model/readyGate.js'
 
@@ -240,7 +241,11 @@ function connect(workdir) {
   workdirDisplay.value = currentWorkdir
 
   const url = getWsUrl(currentWorkdir)
-  ws = new WebSocket(url)
+  // 서버 배포(로그인 강제)에서는 웹소켓도 토큰을 본다(2026-12-07). 브라우저 WebSocket 은 Authorization 을
+  // 못 붙이고 쿼리는 nginx 기록에 남으므로 Sec-WebSocket-Protocol 로 보낸다 — 서버가 'robo.bearer' 로 답한다.
+  let authToken = null
+  try { authToken = useAuthStore().token } catch {}
+  ws = authToken ? new WebSocket(url, ['robo.bearer', authToken]) : new WebSocket(url)
 
   ws.onopen = () => {
     isConnected.value = true

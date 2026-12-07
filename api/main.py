@@ -291,9 +291,11 @@ app.add_middleware(IdentityMiddleware)
 # 기업 모드에서만 문을 잠근다. `AUTH_ENFORCE` 가 꺼져 있으면 아무 일도 하지
 # 않으므로 지금까지의 동작이 그대로다. Starlette 은 나중에 등록한 미들웨어가
 # 바깥에 서므로, 여기 두면 인증 판정이 actor 해석보다 먼저 일어난다.
-from api.platform.identity.auth_guard import AuthGuardMiddleware, auth_enforced  # noqa: E402
+from api.platform.identity.auth_guard import AuthGuardMiddleware, WebSocketAuthGuard, auth_enforced  # noqa: E402
 
 app.add_middleware(AuthGuardMiddleware)
+# AuthGuardMiddleware 는 HTTP 만 본다 — 웹소켓은 이것이 막는다(2026-12-07 점검).
+app.add_middleware(WebSocketAuthGuard)
 
 # -----------------------------------------------------------------------------
 # Neo4j connection override (Electron)
@@ -440,9 +442,30 @@ app.include_router(features_router)
 # Starlette wraps later middleware around earlier ones. CORS must be outermost
 # so authentication failures also carry Access-Control-Allow-Origin; otherwise
 # the Figma iframe sees an opaque "Failed to fetch" instead of HTTP 401.
+#
+# 허락하는 Origin(2026-12-07 점검 — 늘 "*" 이던 것을 좁힘). 화면은 nginx 가 같은 주소로 내주므로
+# 서버 배포에서는 남의 Origin 이 필요 없다. 목록은 **첫 요청 때** 정한다 — 고객 확장의 기본값
+# (예: 포스코 ROBO_FIGMA_ENABLED=false)이 main.py 끝의 load_extensions 에서 들어오기 때문.
+def cors_allow_origins() -> list[str]:
+    def _split(raw: str | None) -> list[str]:
+        return [o.strip().rstrip("/") for o in (raw or "").split(",") if o.strip()]
+
+    explicit = _split(os.getenv("ROBO_CORS_ORIGINS"))
+    if explicit:
+        return explicit
+    from api.platform.features import figma_enabled  # noqa: PLC0415
+    if figma_enabled() or not auth_enforced():
+        return ["*"]   # Figma 플러그인 iframe · 로컬 데스크톱/개발 서버 — 지금까지와 같음
+    return _split(os.getenv("ROBO_PUBLIC_URL"))
+
+
+class _RoboCORSMiddleware(CORSMiddleware):
+    def __init__(self, app, **kwargs):
+        super().__init__(app, allow_origins=cors_allow_origins(), **kwargs)
+
+
 app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
+    _RoboCORSMiddleware,
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],

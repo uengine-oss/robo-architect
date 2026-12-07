@@ -33,6 +33,7 @@ from api.features.claude_code.workspace_fs import (
     delete_entry,
     list_directory,
     move_entry,
+    check_workspace_root,
     read_text_file,
     resolve_under_root,
     write_text_file_atomic,
@@ -68,6 +69,8 @@ async def browse_directory(path: str = "~"):
     """
     resolved = os.path.expanduser(path)
     resolved = os.path.abspath(resolved)
+    # 서버 배포에서는 허락된 작업 공간 폴더 밖을 나열하지 않는다(2026-12-07 점검).
+    resolved = check_workspace_root(resolved)
 
     if not os.path.isdir(resolved):
         # Try parent if path doesn't exist yet
@@ -265,7 +268,7 @@ async def workspace_fs_events(root: str, request: Request):
     from fastapi import HTTPException
     from watchfiles import awatch
 
-    real_root = os.path.realpath(os.path.expanduser(root))
+    real_root = check_workspace_root(root)
     if not os.path.isdir(real_root):
         raise HTTPException(status_code=400, detail="root is not a directory")
 
@@ -357,7 +360,7 @@ async def setup_project(request: SetupProjectRequest):
 
     # Resolve and validate path (shared by both output modes).
     project_path = os.path.expanduser(request.project_path)
-    project_path = os.path.abspath(project_path)
+    project_path = check_workspace_root(os.path.abspath(project_path))
     os.makedirs(project_path, exist_ok=True)
 
     # ------------------------------------------------------------------
@@ -972,6 +975,18 @@ async def terminal_ws(
         return
 
     await websocket.accept()
+
+    # 서버 배포에서는 허락된 작업 공간 폴더 안에서만 셸을 연다(2026-12-07 점검).
+    from fastapi import HTTPException as _HTTPException  # noqa: PLC0415
+    from api.platform.identity.auth_guard import auth_enforced  # noqa: PLC0415
+    try:
+        if workdir or auth_enforced():
+            check_workspace_root(workdir)
+    except _HTTPException as exc:
+        await websocket.send_json({"type": "error", "message": str(exc.detail)})
+        await websocket.close(code=1008)
+        return
+
     _reap_stale_sessions()
 
     # Resolve working directory (only used when creating a fresh session).

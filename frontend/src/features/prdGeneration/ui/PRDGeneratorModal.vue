@@ -1,6 +1,8 @@
 <script setup>
 import { ref, computed, onMounted, watch, inject } from 'vue'
 import { useCanvasStore } from '@/features/canvas/canvas.store'
+// 서버가 Claude Code 작업 공간을 껐으면(서버 배포 기본 · 2026-12-07) 그 진입점을 숨긴다
+import { CLAUDE_CODE_VISIBLE } from '@/app/featureVisibility.js'
 
 const props = defineProps({
   visible: {
@@ -275,7 +277,7 @@ function proceedToClaudeSetup() {
 // feature 029: robo-spec mode skips the Preview / Download steps
 // (there is no PRD to preview) and jumps directly to the path picker.
 function proceedFromConfig() {
-  if (outputMode.value === 'robo-spec') {
+  if (outputMode.value === 'robo-spec' && CLAUDE_CODE_VISIBLE.value) {
     downloadedZip.value = false
     step.value = 3
   } else {
@@ -696,7 +698,7 @@ function goBack() {
               <p>PRD 파일을 지정한 경로에 추출한 뒤 Claude Code 터미널을 엽니다.</p>
             </template>
 
-            <div class="claude-code-setup">
+            <div v-if="CLAUDE_CODE_VISIBLE" class="claude-code-setup">
               <div v-if="downloadedZip" class="setup-divider">
                 <span>or</span>
               </div>
@@ -849,14 +851,14 @@ function goBack() {
           <div class="footer-spacer"></div>
           <button v-if="step === 1" class="btn btn-primary" @click="proceedFromConfig" :disabled="isGenerating">
             <span v-if="isGenerating">Generating...</span>
-            <span v-else-if="outputMode === 'robo-spec'">Next →</span>
+            <span v-else-if="outputMode === 'robo-spec' && CLAUDE_CODE_VISIBLE">Next →</span>
             <span v-else>Preview →</span>
           </button>
           <button v-if="step === 2" class="btn btn-secondary" @click="downloadZip" :disabled="isGenerating">
             <span v-if="isGenerating">Downloading...</span>
             <span v-else>Download ZIP 📥</span>
           </button>
-          <button v-if="step === 2" class="btn btn-primary" @click="proceedToClaudeSetup" :disabled="isGenerating">
+          <button v-if="step === 2 && CLAUDE_CODE_VISIBLE" class="btn btn-primary" @click="proceedToClaudeSetup" :disabled="isGenerating">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right:6px;vertical-align:middle">
               <polyline points="4 17 10 11 4 5"></polyline>
               <line x1="12" y1="19" x2="20" y2="19"></line>
