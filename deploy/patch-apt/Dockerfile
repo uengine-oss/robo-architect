@@ -4,11 +4,16 @@
 # catalog · fabric Dockerfile 에 꾸러미 올림이 없어서다. wireframe 은 여전히 :delivery 위에 얹는다. 네 장 모두 root 로 돌고 entrypoint · cmd 는 BASE 것을 물려받는다.
 #
 #   docker build --build-arg BASE=ghcr.io/uengine-oss/robo-posco-catalog:delivery -t …:age deploy/patch-apt
+#
+# PURGE — 앱이 안 쓰는 꾸러미를 이 겹에서 걷어낸다(2026-12-07 · parser · gateway 의 wget 중간 3 —
+#   java -jar 로만 돌고 healthcheck 는 curl 이다. 고친 판이 아직 없다(not fixed)).
 ARG BASE
 FROM ${BASE}
+ARG PURGE=""
 RUN set -eux; \
     export DEBIAN_FRONTEND=noninteractive; \
     apt-get update -qq; \
     apt-get upgrade -y -qq --no-install-recommends >/dev/null; \
+    if [ -n "$PURGE" ]; then apt-get purge -y -qq $PURGE >/dev/null; fi; \
     apt-get clean; \
     rm -rf /var/lib/apt/lists/*

@@ -33,7 +33,9 @@ ENV DEBIAN_FRONTEND=noninteractive \
     UV_PYTHON_INSTALL_DIR=/opt/python \
     UV_LINK_MODE=copy
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
+# 2026-12-07 — 기반 이미지 위 꾸러미도 올린다(util-linux 처럼 고친 판이 나온 것이 남지 않게).
+RUN apt-get update && apt-get upgrade -y --no-install-recommends \
+    && apt-get install -y --no-install-recommends \
         ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
@@ -49,11 +51,18 @@ COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/
 #
 # 의존성은 **uv 가 `uv.lock` 으로** 넣는다. 런타임은 uvicorn 뿐이라
 # pip 를 부르는 자리가 없다. 없는 것을 안 싣는 것이 가장 확실하다.
+# 2026-12-07 — 받아 온 파이썬의 `setuptools 82.0.1` 도 걷어낸다(낮음 1 · 83.0.0 에서 고침).
+#   앱은 /app/.venv 를 쓰고 그 venv 는 기반 site-packages 를 안 본다 — 런타임에 부르는 자리가 없다.
 RUN uv python install 3.11 \
     && PY="$(uv python find 3.11)" \
     && PYROOT="$(dirname "$(dirname "$PY")")" \
     && rm -rf "$PYROOT"/lib/python3.11/site-packages/pip \
               "$PYROOT"/lib/python3.11/site-packages/pip-*.dist-info \
+              "$PYROOT"/lib/python3.11/site-packages/setuptools \
+              "$PYROOT"/lib/python3.11/site-packages/setuptools-*.dist-info \
+              "$PYROOT"/lib/python3.11/site-packages/pkg_resources \
+              "$PYROOT"/lib/python3.11/site-packages/_distutils_hack \
+              "$PYROOT"/lib/python3.11/site-packages/distutils-precedence.pth \
               "$PYROOT"/lib/python3.11/ensurepip \
     && ln -sf "$PY" /usr/local/bin/python3 \
     && ln -sf /usr/local/bin/python3 /usr/local/bin/python

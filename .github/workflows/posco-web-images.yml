@@ -283,6 +283,11 @@ jobs:
           - name: robo-posco-gateway
             repository: uengine-oss/robo-api-gateway
             ref: 46f20c93b987db94c85dfd084dda66505833e6ea   # robo-api-gateway main · 12-07 보안 고침
+            purge: wget   # 앱이 안 쓴다(java -jar · healthcheck 는 curl)
+          # wireframe 은 12-07 에 더했다 — fflate 0.8.4(중간 1) 를 실으려고 납품판 대신 서브모듈 핀에서 굽는다
+          - name: robo-posco-wireframe
+            repository: uengine-oss/open-pencil
+            submodule: open-pencil
     steps:
       - uses: actions/checkout@v4
         with:
@@ -324,6 +329,7 @@ jobs:
             src
           docker build -t "$IMG:$TAG" -t "$IMG:age" \
             --build-arg BASE="local/${{ matrix.name }}:src" \
+            --build-arg PURGE="${{ matrix.purge }}" \
             --label org.opencontainers.image.revision="$REF" \
             --label org.opencontainers.image.source="https://github.com/${{ matrix.repository }}" \
             --label org.uengine.robo.app-revision="$GITHUB_SHA" \
@@ -336,7 +342,7 @@ jobs:
           docker push "$IMG:age"
 
   # 태그만 옮겨 쓰는 납품판(:delivery)에 꾸러미 올림 한 겹을 얹어 :age 로 낸다(2026-12-03 취약점).
-  # catalog · fabric · gateway 는 12-07 부터 위 source-build 로 옮겼다. 남은 것은 wireframe · parser.
+  # catalog · fabric · gateway · wireframe 은 12-07 부터 위 source-build 로 옮겼다. 남은 것은 parser(소스 저장소 없음).
   # parser 는 12-07 에 더했다 — 그 전에는 :delivery 를 그대로 써서 꾸러미 올림이 없었다(중간 81).
   # :delivery 는 건드리지 않는다(포스코 지금 판).
   patch-apt:
@@ -346,7 +352,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        name: [robo-posco-wireframe, robo-posco-parser]
+        name: [robo-posco-parser]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -365,6 +371,7 @@ jobs:
           file: deploy/patch-apt/Dockerfile
           build-args: |
             BASE=ghcr.io/uengine-oss/${{ matrix.name }}:delivery
+            PURGE=wget
           push: true
           provenance: false
           tags: |
