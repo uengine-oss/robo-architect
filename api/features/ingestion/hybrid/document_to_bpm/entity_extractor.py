@@ -188,7 +188,7 @@ class _ProcessIdentity(BaseModel):
 
 def _process_id(pdf_name: str, session_id: str, process_name: str) -> str:
     raw = f"{pdf_name}|{session_id}|{process_name}".encode("utf-8")
-    return f"proc_{hashlib.sha1(raw).hexdigest()[:12]}"
+    return f"proc_{hashlib.sha1(raw, usedforsecurity=False).hexdigest()[:12]}"  # nosemgrep — ID 축약용 해시(보안 용도 아님 · 12-07 점검)
 
 
 async def extract_bpm_from_document(

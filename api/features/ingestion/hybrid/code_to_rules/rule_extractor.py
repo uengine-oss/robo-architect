@@ -114,7 +114,7 @@ def _as_list(value) -> list:
 def _rule_id(function_id: str, analyzer_rule_id: str) -> str:
     # 생산자(analyzer)의 RULE id 가 정체성이다. 같은 조건·효과라도 다른 RULE 이면 다른 룰.
     raw = f"{function_id}|{analyzer_rule_id or ''}"
-    return "rule_" + hashlib.sha1(raw.encode("utf-8")).hexdigest()[:12]
+    return "rule_" + hashlib.sha1(raw.encode("utf-8"), usedforsecurity=False).hexdigest()[:12]  # nosemgrep — ID 축약용 해시(보안 용도 아님 · 12-07 점검)
 
 
 def _texts(value) -> list[str]:
