@@ -159,7 +159,8 @@ else
   fi
 
   url=$(val ROBO_PUBLIC_URL)
-  [[ $url =~ ^https?://[^/]+$ ]] || bad "ROBO_PUBLIC_URL 은 scheme://host:port (경로 없이)"
+  # 쉼표로 여러 개(IP 와 도메인 둘 다 — 12-04 현장). 하나하나 scheme://host:port, 공백 · 끝 / 없이.
+  [[ $url =~ ^https?://[^/,[:space:]]+(,https?://[^/,[:space:]]+)*$ ]]     || bad "ROBO_PUBLIC_URL 은 scheme://host:port (경로 없이 · 여러 개면 쉼표로, 공백 없이)"
   if [[ $FILE == *split* ]]; then
     ip=$(val ROBO_DB_SERVER_IP)
     [[ $ip != 0.0.0.0 ]] || bad "ROBO_DB_SERVER_IP 에 0.0.0.0 금지 — 사내망 IP 를 쓴다(Bolt 는 평문 인증)"
