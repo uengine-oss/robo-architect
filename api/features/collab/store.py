@@ -123,7 +123,8 @@ LOCK_ABSENT_GRACE_SECONDS = 25
 
 # 창이 자기를 알리는 주기(화면 쪽 값)보다 넉넉해야 한다 — 5초마다 알리므로
 # 다섯 번을 놓쳐도 버틴다.
-assert LOCK_ABSENT_GRACE_SECONDS > PRESENCE_TTL_SECONDS
+if not LOCK_ABSENT_GRACE_SECONDS > PRESENCE_TTL_SECONDS:
+    raise RuntimeError("LOCK_ABSENT_GRACE_SECONDS 는 PRESENCE_TTL_SECONDS 보다 커야 한다")
 
 # 보유자가 아직 붙어 있는가. **한 곳에만 적는다** — `locks()` 와
 # `blocking_holder()` 와 `acquire_lock()` 이 기준을 따로 들면, 한쪽에는 보이는데
@@ -141,7 +142,7 @@ _HOLDER_PRESENT = """
              WHERE s.graph = l.graph AND s.uid = l.uid
                AND (l.session IS NULL OR l.session = '' OR s.session = l.session)
                AND s.last_seen > now() - make_interval(secs => {grace}))
-""".format(grace=LOCK_ABSENT_GRACE_SECONDS)
+""".format(grace=int(LOCK_ABSENT_GRACE_SECONDS))  # nosec B608 # 끼우는 것은 정수 상수뿐
 
 
 _schema_ready = False
@@ -479,11 +480,9 @@ def sweep_absent_locks(graph: str | None = None) -> int:
         # `%s::text` 의 캐스트가 필요하다. 없으면 Postgres 가 `%s IS NULL` 의
         # 타입을 못 정해 `IndeterminateDatatype` 을 던진다.
         return pg.execute(
-            """
-            DELETE FROM public.app_element_locks l
-             WHERE (%s::text IS NULL OR l.graph = %s::text)
-               AND NOT """ + _HOLDER_PRESENT + """
-            """,
+            "DELETE FROM public.app_element_locks l"  # nosec B608 # 끼우는 것은 코드 상수 _HOLDER_PRESENT 뿐 · 값은 %s 바인딩
+            " WHERE (%s::text IS NULL OR l.graph = %s::text)"
+            " AND NOT " + _HOLDER_PRESENT,
             (graph, graph),
         )
     except Exception as exc:  # noqa: BLE001 — 정리가 실패해도 앱은 돌아야 한다
@@ -511,15 +510,13 @@ def locks(graph: str) -> list[dict[str, Any]]:
     if not valid_graph(graph):
         return []
     rows = pg.query(
-        """
-        SELECT l.element_id, l.uid, l.label, l.acquired_at,
-               COALESCE(u.value->>'displayName', l.display_name, l.uid) AS who
-          FROM public.app_element_locks l
-          LEFT JOIN public.app_users u ON u.uid = l.uid
-         WHERE l.graph = %s
-           AND """ + _HOLDER_PRESENT + """
-         ORDER BY l.acquired_at
-        """,
+        "SELECT l.element_id, l.uid, l.label, l.acquired_at,"  # nosec B608 # 끼우는 것은 코드 상수 _HOLDER_PRESENT 뿐 · 값은 %s 바인딩
+        " COALESCE(u.value->>'displayName', l.display_name, l.uid) AS who"
+        " FROM public.app_element_locks l"
+        " LEFT JOIN public.app_users u ON u.uid = l.uid"
+        " WHERE l.graph = %s"
+        " AND " + _HOLDER_PRESENT +
+        " ORDER BY l.acquired_at",
         (graph,),
     )
     return [
@@ -547,16 +544,14 @@ def blocking_holder(graph: Optional[str], element_id: str, uid: str) -> dict[str
     if not valid_graph(graph) or not element_id or not uid:
         return None
     rows = pg.query(
-        """
-        SELECT l.uid,
-               COALESCE(u.value->>'displayName', l.display_name, l.uid) AS who
-          FROM public.app_element_locks l
-          LEFT JOIN public.app_users u ON u.uid = l.uid
-         WHERE l.graph = %s
-           AND l.element_id = %s
-           AND l.uid <> %s
-           AND """ + _HOLDER_PRESENT + """
-        """,
+        "SELECT l.uid,"  # nosec B608 # 끼우는 것은 코드 상수 _HOLDER_PRESENT 뿐 · 값은 %s 바인딩
+        " COALESCE(u.value->>'displayName', l.display_name, l.uid) AS who"
+        " FROM public.app_element_locks l"
+        " LEFT JOIN public.app_users u ON u.uid = l.uid"
+        " WHERE l.graph = %s"
+        " AND l.element_id = %s"
+        " AND l.uid <> %s"
+        " AND " + _HOLDER_PRESENT,
         (graph, element_id, uid),
     )
     if not rows:

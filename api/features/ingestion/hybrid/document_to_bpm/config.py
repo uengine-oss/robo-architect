@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import tempfile
 
 
 def a2a_server_url() -> str:
@@ -41,7 +42,7 @@ def a2a_pdf_tmp_dir() -> str:
 
     Must be mounted into the pdf2bpmn container if that service runs separately.
     """
-    return os.getenv("PDF2BPMN_SHARED_PDF_DIR", "/tmp/hybrid_a2a_pdfs")
+    return os.getenv("PDF2BPMN_SHARED_PDF_DIR") or os.path.join(tempfile.gettempdir(), "hybrid_a2a_pdfs")
 
 
 def hybrid_public_base_url() -> str:

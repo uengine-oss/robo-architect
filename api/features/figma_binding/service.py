@@ -5,6 +5,7 @@ phase boundaries per Constitution VII.
 """
 
 from __future__ import annotations
+import logging
 
 import asyncio
 import json
@@ -840,7 +841,7 @@ async def _broadcast(run_id: str, name: str, payload: dict[str, Any]) -> None:
         try:
             q.put_nowait((name, payload))
         except Exception:
-            pass
+            logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
 
 
 async def full_sync(*, actor: str) -> dict[str, Any]:
@@ -1031,7 +1032,7 @@ async def _full_sync_runner(
         try:
             repository.release_run_lock(run_id=run_id)
         except Exception:
-            pass
+            logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
 
         # Emit the terminal event.
         if final_status == "cancelled":

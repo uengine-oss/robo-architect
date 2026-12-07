@@ -1,4 +1,5 @@
 from __future__ import annotations
+import logging
 
 import json
 
@@ -83,7 +84,7 @@ async def accept_proposal(
             except HTTPException:
                 raise
             except Exception:
-                pass
+                logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
 
     SmartLogger.log("INFO", f"Accept started: {proposal_id}",
                     category="proposal_lifecycle.accept.start",

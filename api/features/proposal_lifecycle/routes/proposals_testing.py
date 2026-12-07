@@ -85,7 +85,8 @@ async def get_sandbox_head(proposal_id: str):
     셀에 "고친 뒤 커밋해라" 를 주입한 뒤 프런트가 이 값을 폴링해, 바뀌면 그 항목만
     부분 재검증한다. worktree 가 없거나 git 이 실패하면 head=None.
     """
-    import subprocess
+    import shutil
+    import subprocess  # nosec B404 # 인자 목록 실행만 쓴다(shell=True 없음)
     from pathlib import Path
 
     with get_session() as session:
@@ -101,9 +102,9 @@ async def get_sandbox_head(proposal_id: str):
     if path and Path(path).is_dir():
         try:
             out = subprocess.run(
-                ["git", "rev-parse", "HEAD"], cwd=str(path),
+                [shutil.which("git") or "/usr/bin/git", "rev-parse", "HEAD"], cwd=str(path),
                 capture_output=True, text=True, timeout=10,
-            )
+            )  # nosec B603 # 인자 목록 실행(shell 미사용) · 실행 파일은 절대 경로 · 사용자 값은 인자 하나로만 전달
             if out.returncode == 0:
                 head = out.stdout.strip() or None
         except Exception:

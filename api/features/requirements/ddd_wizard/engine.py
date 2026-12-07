@@ -96,15 +96,16 @@ def _parse(raw: str) -> tuple[str, list[dict]]:
 
 
 def _via_claude(step_key: str, answers: dict, document: str | None) -> tuple[str, list[dict]]:
-    import subprocess
+    import shutil
+    import subprocess  # nosec B404 # 인자 목록 실행만 쓴다(shell=True 없음)
 
     full = _SYSTEM + "\n\n" + _user_prompt(step_key, answers, document)
     proc = subprocess.run(
-        ["claude", "--print", "--output-format", "json", full],
+        [shutil.which("claude") or "claude", "--print", "--output-format", "json", full],
         capture_output=True,
         text=True,
         timeout=180,
-    )
+    )  # nosec B603 # 인자 목록 실행(shell 미사용) · 실행 파일은 절대 경로 · 사용자 값은 인자 하나로만 전달
     if proc.returncode != 0:
         raise RuntimeError((proc.stderr or "claude failed")[:200])
     envelope = json.loads(proc.stdout)

@@ -1,4 +1,5 @@
 from __future__ import annotations
+import logging
 
 import asyncio
 import time
@@ -79,7 +80,7 @@ async def _create_event_with_links(
                 try:
                     await asyncio.gather(*batch, return_exceptions=True)
                 except Exception:
-                    pass  # Individual failures are ignored
+                    logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)  # Individual failures are ignored
 
         return {
             "event": created_evt,

@@ -1,4 +1,5 @@
 from __future__ import annotations
+import logging
 
 import asyncio
 import time
@@ -90,7 +91,7 @@ async def _create_command_with_links(
                 try:
                     await asyncio.gather(*batch, return_exceptions=True)
                 except Exception:
-                    pass  # Individual failures are ignored
+                    logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)  # Individual failures are ignored
 
         # Link to existing Events via emits_event_names (EMITS relationship)
         emits_names = getattr(cmd, "emits_event_names", []) or []
@@ -113,7 +114,7 @@ async def _create_command_with_links(
                 if linked:
                     emits_linked += 1
             except Exception:
-                pass
+                logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
 
         # ── EMITS 0건 재시도: BC 전체 Event에서 substring/fuzzy 재매칭 ──
         if emits_names and emits_linked == 0:
@@ -195,7 +196,7 @@ async def _create_command_with_links(
                                     },
                                 )
                             except Exception:
-                                pass
+                                logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
             except Exception as retry_err:
                 SmartLogger.log(
                     "WARN",
@@ -354,7 +355,7 @@ async def extract_commands_phase(ctx: IngestionWorkflowContext) -> AsyncGenerato
                     if _bl_block:
                         stories_context = (stories_context or "") + _bl_block
                 except Exception:
-                    pass  # fall back to US-text-only prompt
+                    logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)  # fall back to US-text-only prompt
 
             # Aggregate에 속한 Event 목록 (SCOPE_EVENT 또는 BC의 HAS_EVENT)
             # name + displayName을 함께 가져와 LLM이 정확한 name을 복사하기 쉽게 함
@@ -379,7 +380,7 @@ async def extract_commands_phase(ctx: IngestionWorkflowContext) -> AsyncGenerato
                             dn = r.get("displayName") or ""
                             agg_event_entries.append((n, dn))
             except Exception:
-                pass
+                logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
             agg_event_names = [n for n, _ in agg_event_entries]
             if agg_event_entries:
                 events_text = "\n".join(
@@ -743,7 +744,7 @@ async def extract_commands_phase(ctx: IngestionWorkflowContext) -> AsyncGenerato
                                     if _r and _r["seq"] is not None:
                                         cmd_sequence = int(_r["seq"])
                             except Exception:
-                                pass
+                                logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
 
                         yield ProgressEvent(
                             phase=IngestionPhase.EXTRACTING_COMMANDS,

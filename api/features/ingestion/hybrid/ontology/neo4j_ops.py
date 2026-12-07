@@ -1,6 +1,7 @@
 """Neo4j write operations for the hybrid ontology."""
 
 from __future__ import annotations
+import logging
 
 import json
 from datetime import datetime, timezone
@@ -1182,7 +1183,7 @@ def fetch_session_snapshot(session_id: str) -> dict:
             # Persist the rebuilt XML so future fetches hit it directly
             save_session_bpmn_xml(session_id, bpmn_xml)
         except Exception:
-            pass  # best-effort
+            logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)  # best-effort
 
     promoted = _fetch_promotion_summary(session_id)
 
@@ -1250,7 +1251,7 @@ def fetch_session_snapshot(session_id: str) -> dict:
                         id=pid, sid=session_id, xml=xml,
                     )
             except Exception:
-                pass  # best-effort — leave bpmn_xml empty for this process
+                logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)  # best-effort — leave bpmn_xml empty for this process
 
     return {
         "session_id": session_id,

@@ -6,6 +6,7 @@ Kept local to the `event_storming` feature implementation (not a global "service
 """
 
 from __future__ import annotations
+import logging
 
 from typing import Any
 
@@ -18,12 +19,12 @@ def dump_model(obj: Any) -> Any:
         if hasattr(obj, "model_dump"):
             return obj.model_dump()
     except Exception:
-        pass
+        logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
     try:
         if hasattr(obj, "dict"):
             return obj.dict()
     except Exception:
-        pass
+        logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
     return {"__type__": type(obj).__name__, "__repr__": repr(obj)[:1000]}
 
 

@@ -1,4 +1,5 @@
 from __future__ import annotations
+import logging
 
 import asyncio
 import time
@@ -161,7 +162,7 @@ async def _create_policy_with_links(
                     if neo4j_cmd_candidates:
                         invoke_command_id = _fuzzy_match(pol.invoke_command, neo4j_cmd_candidates)
             except Exception:
-                pass  # 기존 로직으로 진행
+                logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)  # 기존 로직으로 진행
 
         # LLM이 target_bc 이름을 잘못 골라도 invoke_command가 현재 생성 세트의
         # 다른 BC에 정확히 존재하면 그 Command의 실제 소유 BC로 교정한다.
@@ -245,7 +246,7 @@ async def _create_policy_with_links(
                     },
                 )
     except Exception:
-        pass
+        logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
 
     # ── 이름을 **배선에서 만든다** (ISS-52 · 2026-10-20 · done15 §295) ─────────
     #
@@ -330,7 +331,7 @@ async def _create_policy_with_links(
             pol.id = created_pol.get("id")
             pol.invoke_command_id = invoke_command_id
         except Exception:
-            pass
+            logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
 
         # Link user stories (batch processing)
         us_ids = getattr(pol, "user_story_ids", []) or []
@@ -354,7 +355,7 @@ async def _create_policy_with_links(
                 try:
                     await asyncio.gather(*batch, return_exceptions=True)
                 except Exception:
-                    pass  # Individual failures are ignored
+                    logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)  # Individual failures are ignored
 
         return {
             "policy": created_pol,
@@ -553,7 +554,7 @@ async def identify_policies_phase(ctx: IngestionWorkflowContext) -> AsyncGenerat
                         "\n</commands_without_emits>"
                     )
         except Exception:
-            pass
+            logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
 
         # ── 원문이 **금지한 것**을 프롬프트에 싣는다 (ISS-27 · done13 §258) ──
         # 프롬프트는 10-15 부터 "주어진 규칙을 확인하라" 고 말해 왔는데 **규칙을 준 적이
@@ -722,7 +723,7 @@ async def identify_policies_phase(ctx: IngestionWorkflowContext) -> AsyncGenerat
                                 else:
                                     bc_us_ids = getattr(bc, "user_story_ids", []) or []
                             except Exception:
-                                pass
+                                logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
                             relevant_us_ids.update(bc_us_ids or [])
 
                     chunk_us_text = "\n".join(
@@ -1428,7 +1429,7 @@ async def identify_policies_phase(ctx: IngestionWorkflowContext) -> AsyncGenerat
                         },
                     )
         except Exception:
-            pass
+            logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
 
         # Policy 생성 완료
         if policies:

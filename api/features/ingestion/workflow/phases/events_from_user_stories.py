@@ -7,6 +7,7 @@ Event는 Command 없이 독립적으로 생성되며, 이후 Command가 역도�
 """
 
 from __future__ import annotations
+import logging
 
 import asyncio
 import re
@@ -211,7 +212,7 @@ async def extract_events_from_user_stories_phase(
                         "도메인 의도와 Rule.WRITES의 table명이 Aggregate 이름의 근거입니다."
                     )
             except Exception:
-                pass  # fall back to US-text-only prompt
+                logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)  # fall back to US-text-only prompt
 
         try:
             response = await asyncio.wait_for(

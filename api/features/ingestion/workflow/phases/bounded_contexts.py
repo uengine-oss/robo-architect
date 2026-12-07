@@ -1,4 +1,5 @@
 from __future__ import annotations
+import logging
 
 import asyncio
 import json
@@ -173,7 +174,7 @@ async def _create_bc_with_links(
             if not isinstance(bc, dict):
                 bc.key = created_bc.get("key")
         except Exception:
-            pass
+            logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
         
         PHASE_END = 30
         progress_events = []
@@ -499,7 +500,7 @@ async def identify_bounded_contexts_phase(ctx: IngestionWorkflowContext) -> Asyn
                         if idx is not None:
                             ctx.user_stories[idx] = us
                     except Exception:
-                        pass
+                        logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
     
     # User Stories를 텍스트로 변환하는 함수
     def us_to_text(us) -> str:
@@ -1290,7 +1291,7 @@ CRITICAL: Every User Story listed above MUST be assigned to exactly ONE BC. Retu
                 if final_ids is None:
                     final_ids = []
         except Exception:
-            pass
+            logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
         
         if not isinstance(final_ids, list):
             final_ids = []
@@ -1684,13 +1685,13 @@ IMPORTANT: Every User Story MUST be assigned to exactly ONE Bounded Context. Do 
                     bc_dict = bc.model_dump()
                     bc_debug_info["user_story_ids_from_model_dump"] = bc_dict.get("user_story_ids", [])
             except Exception:
-                pass
+                logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
             
             # getattr로 확인
             try:
                 bc_debug_info["user_story_ids_from_getattr"] = getattr(bc, "user_story_ids", None)
             except Exception:
-                pass
+                logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
             
             if us_ids:
                 SmartLogger.log(

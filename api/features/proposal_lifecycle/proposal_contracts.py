@@ -1,4 +1,5 @@
 from __future__ import annotations
+import logging
 
 import json
 import re
@@ -435,6 +436,7 @@ class ProposalResponse(BaseModel):
             try:
                 history.append(StatusHistoryEntry(**h) if isinstance(h, dict) else h)
             except Exception:
+                logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
                 continue
 
         raw_strategic = _parse_json(node.get("strategicDiff"), None)
@@ -464,6 +466,7 @@ class ProposalResponse(BaseModel):
                         reason=str(e.get("reason") or ""),
                     ))
                 except Exception:
+                    logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
                     continue
 
         raw_clarify = _parse_json(node.get("clarificationLog"), [])
@@ -514,6 +517,7 @@ class ProposalResponse(BaseModel):
                 try:
                     mem_conflicts.append(MemoryConflict(**c) if isinstance(c, dict) else c)
                 except Exception:
+                    logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
                     continue
         try:
             mode = DecompositionMode(node.get("decompositionMode") or "SIMPLIFIED")

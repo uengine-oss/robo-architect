@@ -12,6 +12,7 @@ State machine (data-model §5):
 """
 
 from __future__ import annotations
+import logging
 
 import asyncio
 import threading
@@ -85,7 +86,7 @@ class ClarificationSession:
                 try:
                     w.set()
                 except Exception:  # noqa: BLE001
-                    pass
+                    logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
             self._waiters.clear()
 
     async def wait_for_event(self) -> None:

@@ -27,6 +27,7 @@ spec:
       containers:
         - name: neo4j
           image: neo4j:5.15.0
+          securityContext: { allowPrivilegeEscalation: false }
           env:
             - name: NEO4J_AUTH
               valueFrom:
@@ -77,6 +78,7 @@ spec:
         - name: pdf2bpmn-api
           image: ghcr.io/uengine-oss/process-gpt-bpmn-extractor:8156f77
           imagePullPolicy: IfNotPresent
+          securityContext: { allowPrivilegeEscalation: false }
           # Run ONLY the FastAPI REST API (direct-parse). No a2a, no Memento.
           command: ["python", "run.py", "api", "--host", "0.0.0.0", "--port", "8000"]
           ports:

@@ -4,6 +4,7 @@ PTY 기반 claude CLI 호출 + 스트리밍 라인 generator.
 """
 
 from __future__ import annotations
+import logging
 
 import asyncio
 import json
@@ -11,7 +12,7 @@ import os
 import queue
 import re
 import shutil
-import subprocess
+import subprocess  # nosec B404 # 인자 목록 실행만 쓴다(shell=True 없음)
 import threading
 from pathlib import Path
 from typing import AsyncGenerator
@@ -99,7 +100,7 @@ def _run_process_sync(
     """블로킹 subprocess.run. 워커 스레드에서 호출된다."""
     # stdin=DEVNULL: 무인 스폰이므로 stdin 을 명시적으로 닫는다(상속된 터미널 입력 대기 방지).
     return subprocess.run(cmd, capture_output=True, cwd=cwd, timeout=timeout,
-                          env=_skill_env(), input=stdin_data)
+                          env=_skill_env(), input=stdin_data)  # nosec B603 # 인자 목록 실행(shell 미사용) · 실행 파일은 절대 경로 · 사용자 값은 인자 하나로만 전달
 
 
 async def _stream_process_chunks(
@@ -126,7 +127,7 @@ async def _stream_process_chunks(
                 cwd=cwd,
                 bufsize=0,
                 env=_skill_env(),
-            )
+            )  # nosec B603 # 인자 목록 실행(shell 미사용) · 실행 파일은 절대 경로 · 사용자 값은 인자 하나로만 전달
             holder["proc"] = proc
             # stderr 드레인 스레드: 읽지 않으면 stderr 파이프가 차서 child 가 멈출 수 있다.
             threading.Thread(
@@ -159,7 +160,7 @@ async def _stream_process_chunks(
             try:
                 proc.kill()
             except Exception:
-                pass
+                logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
 
 
 async def _stream_process_chunks_with_stdin(
@@ -184,12 +185,13 @@ async def _stream_process_chunks_with_stdin(
                 cwd=cwd,
                 bufsize=0,
                 env=_skill_env(),
-            )
+            )  # nosec B603 # 인자 목록 실행(shell 미사용) · 실행 파일은 절대 경로 · 사용자 값은 인자 하나로만 전달
             holder["proc"] = proc
 
             def _write_stdin() -> None:
                 try:
-                    assert proc.stdin is not None
+                    if proc.stdin is None:
+                        raise RuntimeError("stdin 파이프가 없다")
                     proc.stdin.write(stdin_data)
                     proc.stdin.flush()
                 finally:
@@ -208,7 +210,7 @@ async def _stream_process_chunks_with_stdin(
                     if proc.stderr is not None:
                         err_chunks.append(proc.stderr.read())
                 except Exception:  # noqa: BLE001
-                    pass
+                    logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
 
             err_thread = threading.Thread(target=_drain_stderr, daemon=True)
             err_thread.start()
@@ -252,7 +254,7 @@ async def _stream_process_chunks_with_stdin(
             try:
                 proc.kill()
             except Exception:
-                pass
+                logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
 
 
 async def run_skill_once(
@@ -342,7 +344,7 @@ async def run_skill_once(
                 proc.kill()
                 await proc.wait()
             except Exception:
-                pass
+                logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
     return None
 
 
@@ -591,7 +593,7 @@ async def run_skill_lines(
             try:
                 await chunks.aclose()
             except Exception:
-                pass
+                logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
 
 
 def _json_candidates(raw: str):

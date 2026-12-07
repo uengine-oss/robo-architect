@@ -1,4 +1,5 @@
 from __future__ import annotations
+import logging
 
 import json
 from typing import Any
@@ -70,7 +71,7 @@ def _to_jsonable(value: Any, _seen: set[int] | None = None) -> Any:
         if isinstance(value, (_dt.datetime, _dt.date, _dt.time)):
             return value.isoformat()
     except Exception:
-        pass
+        logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
 
     # Neo4j temporal types (neo4j.time.DateTime, Date, Time, Duration, etc.)
     iso_format = getattr(value, "iso_format", None)
@@ -78,7 +79,7 @@ def _to_jsonable(value: Any, _seen: set[int] | None = None) -> Any:
         try:
             return iso_format()
         except Exception:
-            pass
+            logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
 
     to_native = getattr(value, "to_native", None)
     if callable(to_native):
@@ -87,7 +88,7 @@ def _to_jsonable(value: Any, _seen: set[int] | None = None) -> Any:
             iso = getattr(native, "isoformat", None)
             return iso() if callable(iso) else str(native)
         except Exception:
-            pass
+            logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
 
     # Fallback: stringify unknown values rather than failing serialization.
     return str(value)

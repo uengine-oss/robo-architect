@@ -314,6 +314,7 @@ spec:
         - name: facade
           image: ghcr.io/uengine-oss/process-gpt-bpmn-extractor:8156f77
           imagePullPolicy: IfNotPresent
+          securityContext: { allowPrivilegeEscalation: false }
           command: ["sh", "-c", "cd /app && PYTHONPATH=/app:/facade uvicorn facade:app --host 0.0.0.0 --port 8080"]
           ports:
             - containerPort: 8080

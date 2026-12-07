@@ -11,6 +11,7 @@
 """
 
 from __future__ import annotations
+import logging
 
 import asyncio
 from typing import Any, AsyncGenerator
@@ -114,7 +115,7 @@ async def run_design_for_user_stories(
             # reconcile_bc does synchronous LLM .invoke() — run off the event loop.
             await asyncio.to_thread(reconcile_best_effort, list(target_bc_ids) or None)
         except Exception:  # noqa: BLE001 — best-effort
-            pass
+            logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
 
         # 완료 summary — 프런트 카운트 그리드가 읽는 snake_case 키로 실제 생성 수를
         # 그래프에서 집계(대상 BC 기준). 기존엔 {"userStories": N}만 보내 모달이 전부
@@ -150,7 +151,7 @@ async def run_design_for_user_stories(
                         summary["events"] = rec["evts"]
                         summary["read_models"] = rec["rms"]
         except Exception:  # noqa: BLE001 — 카운트는 best-effort(표시용)
-            pass
+            logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
 
         yield _augment_event(session, ProgressEvent(
             phase=IngestionPhase.COMPLETE, message="✅ 설계 반영 완료!", progress=100,

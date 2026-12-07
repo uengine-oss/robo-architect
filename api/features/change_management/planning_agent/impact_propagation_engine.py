@@ -5,6 +5,7 @@ Business capability: iteratively expand impacted node candidates (2nd~N-th order
 """
 
 from __future__ import annotations
+import logging
 
 import json
 import time
@@ -394,7 +395,7 @@ def propagate_impacts_node(state: ChangePlanningState) -> Dict[str, Any]:
         try:
             driver.close()
         except Exception:
-            pass
+            logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
 
     expanded_connected = list(state.connected_objects or [])
     connected_before = len(expanded_connected)

@@ -155,16 +155,16 @@ def revoke(cur, role: str, graph: str) -> None:
 
 def forget_grant(role: str, graph: str) -> None:
     """권한 행만 지운다 — 엔진 쪽 객체가 이미 사라져 revoke 가 죽는 경우(orphan 정리)."""
-    pg.execute(f"DELETE FROM {grantee()} WHERE role = %s AND graph = %s", (role, graph))
+    pg.execute(f"DELETE FROM {grantee()} WHERE role = %s AND graph = %s", (role, graph))  # nosec B608 # 끼우는 것은 코드 상수(표 이름 · 정수)뿐 · 값은 %s 바인딩
 
 
 def level(role: str, graph: str) -> Optional[str]:
-    rows = pg.query(f"SELECT level FROM {grantee()} WHERE role = %s AND graph = %s", (role, graph))
+    rows = pg.query(f"SELECT level FROM {grantee()} WHERE role = %s AND graph = %s", (role, graph))  # nosec B608 # 끼우는 것은 코드 상수(표 이름 · 정수)뿐 · 값은 %s 바인딩
     return rows[0]["level"] if rows else None
 
 
 def grants_of_graph(cur_or_none, graph: str) -> list[dict[str, Any]]:
-    q = f"SELECT role, level FROM {grantee()} WHERE graph = %s ORDER BY role"
+    q = f"SELECT role, level FROM {grantee()} WHERE graph = %s ORDER BY role"  # nosec B608 # 끼우는 것은 코드 상수(표 이름 · 정수)뿐 · 값은 %s 바인딩
     if cur_or_none is None:
         return pg.query(q, (graph,))
     cur_or_none.execute(q, (graph,))
@@ -172,12 +172,12 @@ def grants_of_graph(cur_or_none, graph: str) -> list[dict[str, Any]]:
 
 
 def graphs_of_role(role: str) -> set[str]:
-    return {r["graph"] for r in pg.query(f"SELECT graph FROM {grantee()} WHERE role = %s", (role,))}
+    return {r["graph"] for r in pg.query(f"SELECT graph FROM {grantee()} WHERE role = %s", (role,))}  # nosec B608 # 끼우는 것은 코드 상수(표 이름 · 정수)뿐 · 값은 %s 바인딩
 
 
 def orphan_grants() -> list[dict[str, Any]]:
     graphs = "ag_catalog.ag_graph" if is_age() else "og_catalog.graph"
     return pg.query(
-        f"SELECT role, graph FROM {grantee()} g "
+        f"SELECT role, graph FROM {grantee()} g "  # nosec B608 # 끼우는 것은 코드 상수(표 이름 · 정수)뿐 · 값은 %s 바인딩
         f"WHERE NOT EXISTS (SELECT 1 FROM {graphs} x WHERE x.name::text = g.graph)"
     )

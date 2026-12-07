@@ -17,6 +17,7 @@ Event Storming Nodes: persist generated artifacts into Neo4j
 """
 
 from __future__ import annotations
+import logging
 
 from typing import Any, Dict
 
@@ -48,7 +49,7 @@ def save_to_graph_node(state: EventStormingState) -> Dict[str, Any]:
             try:
                 bc.id = created_bc.get("id")
             except Exception:
-                pass
+                logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
             saved_items.append(f"BC: {bc.name}")
 
             # Link user stories to BC
@@ -99,7 +100,7 @@ def save_to_graph_node(state: EventStormingState) -> Dict[str, Any]:
                 try:
                     agg.id = created_agg.get("id")
                 except Exception:
-                    pass
+                    logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
                 saved_items.append(f"  Aggregate: {agg.name}")
 
                 # Link user stories to aggregate (IMPLEMENTS)
@@ -107,7 +108,7 @@ def save_to_graph_node(state: EventStormingState) -> Dict[str, Any]:
                     try:
                         client.link_user_story_to_aggregate(us_id, agg_id_map[old_agg_id])
                     except Exception:
-                        pass  # User story might not exist
+                        logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)  # User story might not exist
 
         # 3. Create Commands and link to User Stories
         for agg_id, commands in state.command_candidates.items():
@@ -125,7 +126,7 @@ def save_to_graph_node(state: EventStormingState) -> Dict[str, Any]:
                 try:
                     cmd.id = created_cmd.get("id")
                 except Exception:
-                    pass
+                    logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
                 saved_items.append(f"    Command: {cmd.name}")
 
                 # Link user stories to command (IMPLEMENTS)
@@ -133,7 +134,7 @@ def save_to_graph_node(state: EventStormingState) -> Dict[str, Any]:
                     try:
                         client.link_user_story_to_command(us_id, str(cmd.id))
                     except Exception:
-                        pass  # User story might not exist
+                        logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)  # User story might not exist
 
                 # GWT for Command — single GWT node (HAS_GWT). given/when are
                 # written now; `then` is filled in below once events exist.
@@ -149,7 +150,7 @@ def save_to_graph_node(state: EventStormingState) -> Dict[str, Any]:
                             when=cmd_when,
                         )
                     except Exception:
-                        pass
+                        logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
 
         # 4. Create Events and link to User Stories
         # Track command-to-event mapping for GWT Then updates
@@ -180,7 +181,7 @@ def save_to_graph_node(state: EventStormingState) -> Dict[str, Any]:
                             "name": evt.name
                         })
                     except Exception:
-                        pass
+                        logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
                     saved_items.append(f"      Event: {evt.name}")
 
                     # Link user stories to event (IMPLEMENTS)
@@ -188,7 +189,7 @@ def save_to_graph_node(state: EventStormingState) -> Dict[str, Any]:
                         try:
                             client.link_user_story_to_event(us_id, str(evt.id))
                         except Exception:
-                            pass  # User story might not exist
+                            logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)  # User story might not exist
         
         # Update Command's Then component with the created events
         for agg_id, commands in state.command_candidates.items():
@@ -216,7 +217,7 @@ def save_to_graph_node(state: EventStormingState) -> Dict[str, Any]:
                             },
                         )
                     except Exception:
-                        pass
+                        logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
 
         # 5. Create Policies
         for pol in state.approved_policies:
@@ -253,7 +254,7 @@ def save_to_graph_node(state: EventStormingState) -> Dict[str, Any]:
                 try:
                     pol.id = created_pol.get("id")
                 except Exception:
-                    pass
+                    logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
                 saved_items.append(f"  Policy: {pol.name}")
                 
                 # GWT for Policy — single GWT node (HAS_GWT), all slots at once.
@@ -271,7 +272,7 @@ def save_to_graph_node(state: EventStormingState) -> Dict[str, Any]:
                             then=pol_then,
                         )
                     except Exception:
-                        pass
+                        logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
 
         return {
             "phase": WorkflowPhase.COMPLETE,

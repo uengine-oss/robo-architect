@@ -17,6 +17,7 @@ linkage) are out of scope here.
 """
 
 from __future__ import annotations
+import logging
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -90,7 +91,7 @@ def _updated_at_str(value) -> Optional[str]:
         if hasattr(value, "to_native"):
             return value.to_native().isoformat()
     except Exception:  # noqa: BLE001
-        pass
+        logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
     return str(value)
 
 

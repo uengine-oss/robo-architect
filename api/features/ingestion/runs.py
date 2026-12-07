@@ -81,7 +81,8 @@ BEAT_SECONDS = 10
 # 접속(5초마다 알린다)이고 이쪽은 **한 작업의 생존**이라서다.
 ABSENT_GRACE_SECONDS = 60
 
-assert ABSENT_GRACE_SECONDS > BEAT_SECONDS * 3
+if not ABSENT_GRACE_SECONDS > BEAT_SECONDS * 3:
+    raise RuntimeError("ABSENT_GRACE_SECONDS 는 BEAT_SECONDS 의 세 배보다 커야 한다")
 
 # 프로젝트당 남기는 행 수. 이력이 아니라 **지금 할 말**을 들고 있는 표다.
 RETENTION = 50

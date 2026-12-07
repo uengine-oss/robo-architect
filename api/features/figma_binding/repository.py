@@ -5,6 +5,7 @@ No domain logic here — service.py owns business rules.
 """
 
 from __future__ import annotations
+import logging
 
 import json
 import uuid
@@ -322,7 +323,7 @@ def list_history_events(limit: int = 50) -> list[dict[str, Any]]:
             try:
                 d["payload"] = json.loads(d["payload"])
             except Exception:
-                pass
+                logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
         out.append(d)
     return out
 
@@ -586,7 +587,7 @@ def list_sync_runs(
             try:
                 d["summary"] = json.loads(d["summary"])
             except Exception:
-                pass
+                logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
         out.append(d)
     return out
 
@@ -604,7 +605,7 @@ def get_sync_run(run_id: str) -> dict[str, Any] | None:
         try:
             d["summary"] = json.loads(d["summary"])
         except Exception:
-            pass
+            logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
     return d
 
 

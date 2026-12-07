@@ -24,10 +24,11 @@ registry, scrollback ring buffer, UTF-8-safe split and re-attach logic in
 """
 
 from __future__ import annotations
+import logging
 
 import os
 import shutil
-import subprocess
+import subprocess  # nosec B404 # 인자 목록 실행만 쓴다(shell=True 없음)
 from typing import Protocol, runtime_checkable
 
 IS_WINDOWS = os.name == "nt"
@@ -177,7 +178,7 @@ class _PosixPtyProcess:
                 max_fd = 4096
             os.closerange(3, max_fd)
             try:
-                os.execvpe(argv[0], argv, env)
+                os.execvpe(argv[0], argv, env)  # nosec B606 # fork 된 자식에서 claude/셸 실행 · 기능은 서버 배포에서 꺼짐 · 웹소켓 인증
             except OSError:
                 pass
             # claude 가 없으면 셸로 — 단, 이 자리는 fork 된 **자식**이다. exec 가 모두 실패한 채
@@ -185,7 +186,7 @@ class _PosixPtyProcess:
             # 오류 추적을 PTY 로 내보낸다(2026-12-07 점검에서 확인). 무엇이 되든 여기서 끝낸다.
             try:
                 shell = os.environ.get("SHELL", "/bin/zsh")
-                os.execvpe(shell, [shell], env)  # nosemgrep — 셸 경로는 서버 환경 값 · 기능은 서버 배포에서 꺼짐 · 웹소켓 인증(12-07 점검)
+                os.execvpe(shell, [shell], env)  # nosemgrep — 셸 경로는 서버 환경 값 · 기능은 서버 배포에서 꺼짐 · 웹소켓 인증(12-07 점검)  # nosec B606 # fork 된 자식에서 claude/셸 실행 · 기능은 서버 배포에서 꺼짐 · 웹소켓 인증
             except BaseException:
                 pass
             os._exit(127)
@@ -312,7 +313,7 @@ class _WindowsPtyProcess:
         try:
             self._pty.set_size(cols, rows)  # pywinpty order is (cols, rows)
         except Exception:
-            pass
+            logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
 
     def is_alive(self) -> bool:
         try:
@@ -325,7 +326,7 @@ class _WindowsPtyProcess:
         try:
             self._pty.cancel_io()
         except Exception:
-            pass
+            logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
         # On Windows os.kill(pid, SIGTERM) maps to TerminateProcess — kills
         # the claude child even though the low-level PTY has no kill().
         try:

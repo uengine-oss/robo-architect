@@ -8,6 +8,7 @@ Business capability:
 """
 
 from __future__ import annotations
+import logging
 
 import json
 import os
@@ -575,7 +576,7 @@ async def cancel_ingestion(session_id: str, request: Request) -> dict[str, Any]:
                 "approximate": bool(getattr(session, "tokens_approximate", False)),
             }
     except Exception:  # noqa: BLE001
-        pass
+        logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
     add_event(session, suspending_event)
     
     SmartLogger.log(

@@ -34,6 +34,7 @@ SmartLogger 의 기본 최소 수준이 ERROR 라 그 아래는 콘솔에도 파
 """
 
 from __future__ import annotations
+import logging
 
 import json
 import re
@@ -66,7 +67,7 @@ def _context() -> dict:
             if isinstance(got, dict):
                 out.update({k: v for k, v in got.items() if v is not None})
         except Exception:  # noqa: BLE001 — 진단이 본업을 막지 않는다
-            pass
+            logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
     return out
 
 
@@ -318,7 +319,7 @@ def log_structured_event(
             params=params,
         )
     except Exception:  # noqa: BLE001 — 관측 수단이 관측 대상을 망가뜨리면 안 된다
-        pass
+        logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
 
 
 def log_text_parse_failure(stage: str, raw_text: Any, error: BaseException, **extra: Any) -> None:
@@ -348,7 +349,7 @@ def log_text_parse_failure(stage: str, raw_text: Any, error: BaseException, **ex
             params=params,
         )
     except Exception:  # noqa: BLE001
-        pass
+        logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
 
 
 # ---------------------------------------------------------------------------
@@ -361,7 +362,7 @@ def _pydantic_model(schema: Any):
         if isinstance(schema, type) and issubclass(schema, BaseModel):
             return schema
     except Exception:  # noqa: BLE001
-        pass
+        logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
     return None
 
 

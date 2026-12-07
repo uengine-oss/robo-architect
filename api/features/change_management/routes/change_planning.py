@@ -1,4 +1,5 @@
 from __future__ import annotations
+import logging
 
 from typing import Any
 
@@ -77,7 +78,7 @@ async def generate_change_plan(payload: ChangePlanRequest, request: Request) -> 
                 },
             )
         except Exception:
-            pass
+            logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
 
         return result
 

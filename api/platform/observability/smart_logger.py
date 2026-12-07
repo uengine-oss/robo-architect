@@ -1,3 +1,4 @@
+import logging
 import shutil
 import sys
 import time
@@ -53,7 +54,7 @@ class SmartLogger:
             try:
                 _fn(level, message, category, params)
             except Exception:  # noqa: BLE001 — 기록이 본업(로깅)을 막지 않는다
-                pass
+                logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
         cls.instance()._log(level, message, category, params, max_inline_chars)
 
 
@@ -308,7 +309,7 @@ class SmartLogger:
                 print(line.encode(enc, "backslashreplace").decode(enc, "replace"),
                       flush=True)
             except Exception:
-                pass
+                logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
         except Exception:
             # 파이프가 닫힌 뒤(Electron 종료 중) 등. 로그를 잃는 편이 낫다.
-            pass
+            logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)

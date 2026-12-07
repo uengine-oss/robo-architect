@@ -1,4 +1,5 @@
 from __future__ import annotations
+import logging
 
 import asyncio
 import time
@@ -135,7 +136,7 @@ async def _create_readmodel_with_links(
                         timeout=5.0,
                     )
                 except Exception:
-                    pass  # individual failures are not fatal
+                    logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)  # individual failures are not fatal
         
         progress_per_bc = 6 // max(len(ctx.bounded_contexts), 1)
         # trigger event의 sequence를 가져와 ReadModel 배치에 사용
@@ -151,7 +152,7 @@ async def _create_readmodel_with_links(
                     if _r and _r["seq"] is not None:
                         rm_sequence = int(_r["seq"])
             except Exception:
-                pass
+                logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
 
         progress_event = ProgressEvent(
             phase=IngestionPhase.EXTRACTING_READMODELS,
@@ -332,7 +333,7 @@ async def extract_readmodels_phase(ctx: IngestionWorkflowContext) -> AsyncGenera
                     desc = _r["description"] or ""
                     events_lines.append(f"- {evt_name}" + (f": {desc}" if desc else ""))
         except Exception:
-            pass
+            logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
         events_text = "\n".join(events_lines) if events_lines else "No events"
 
         # Cross-BC events: 다른 BC의 이벤트 (Neo4j 조회)
@@ -351,7 +352,7 @@ async def extract_readmodels_phase(ctx: IngestionWorkflowContext) -> AsyncGenera
                 for _r in _xbc_result:
                     cross_bc_events_lines.append(f"- {_r['name']} (BC: {_r['bcName']})")
         except Exception:
-            pass
+            logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
 
         if cross_bc_events_lines:
             events_text += "\n\n--- Cross-BC Events (from other Bounded Contexts) ---\n"
@@ -684,7 +685,7 @@ async def extract_readmodels_phase(ctx: IngestionWorkflowContext) -> AsyncGenera
                     },
                 )
     except Exception:
-        pass
+        logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
 
     # Keep the raw LLM candidates too (optional)
     # ctx.readmodels_by_bc already holds the persisted/normalized objects.

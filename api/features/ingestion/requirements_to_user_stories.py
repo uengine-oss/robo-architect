@@ -5,6 +5,7 @@ Business capability: transform a requirements document into a structured user st
 """
 
 from __future__ import annotations
+import logging
 
 import time
 
@@ -339,7 +340,7 @@ def extract_user_stories_from_text(text: str) -> list[GeneratedUserStory]:
             setattr(s, "ui_description", ensured)
             updated = True
         except Exception:
-            pass
+            logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
         
         if not updated:
             try:
@@ -596,6 +597,7 @@ def consolidate_user_stories(stories: list[GeneratedUserStory], session_id: str 
                     benefit=c.benefit or "",
                 )
             except Exception:
+                logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
                 continue
 
         try:

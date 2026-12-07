@@ -793,7 +793,7 @@ def _kill_pty(sess: _PtySession) -> None:
     try:
         sess.proc.terminate()
     except Exception:
-        pass
+        logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
 
 
 async def _destroy_session(session_id: str) -> bool:
@@ -837,7 +837,7 @@ async def _session_reader(sess: _PtySession) -> None:
                 chunks.append(data)
                 drained += len(data)
         except Exception:
-            pass
+            logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
 
         if chunks:
             combined = leftover + b"".join(chunks)
@@ -850,7 +850,7 @@ async def _session_reader(sess: _PtySession) -> None:
                     try:
                         await ws.send_text(emit.decode("utf-8", errors="replace"))
                     except Exception:
-                        pass
+                        logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
         if not sess.alive:
             break
 
@@ -861,7 +861,7 @@ async def _session_reader(sess: _PtySession) -> None:
         try:
             await ws.send_text("\r\n\x1b[33m[세션 종료됨 — claude 프로세스가 끝났습니다]\x1b[0m\r\n")
         except Exception:
-            pass
+            logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
     if _sessions.get(sess.id) is sess:
         _sessions.pop(sess.id, None)
     _kill_pty(sess)
@@ -1011,13 +1011,13 @@ async def terminal_ws(
             try:
                 await old.close()
             except Exception:
-                pass
+                logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
         async with sess.lock:
             try:
                 if snapshot:
                     await websocket.send_text(snapshot.decode("utf-8", errors="replace"))
             except Exception:
-                pass
+                logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
             sess.ws = websocket
             sess.detached_at = time.monotonic()
     else:
@@ -1031,7 +1031,7 @@ async def terminal_ws(
                     )
                     await websocket.close(code=1011)
                 except Exception:
-                    pass
+                    logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
                 return
         proc = spawn_pty(cwd, permission_mode)
         sess = _PtySession(sid, proc, cwd)
@@ -1050,7 +1050,7 @@ async def terminal_ws(
                 try:
                     sess.proc.write(msg.get("data", "").encode("utf-8"))
                 except Exception:
-                    pass
+                    logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
 
             elif mtype == "resize":
                 sess.cols = msg.get("cols", 80)
@@ -1058,7 +1058,7 @@ async def terminal_ws(
                 try:
                     sess.proc.set_size(sess.rows, sess.cols)
                 except Exception:
-                    pass
+                    logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
 
             elif mtype == "close":
                 # Explicit terminate (× close button) — kill the PTY.

@@ -11,6 +11,7 @@ HITL, DMN, and Skill.md generation are out of scope for v0.1 (see PRD).
 """
 
 from __future__ import annotations
+import logging
 
 import hashlib
 import uuid
@@ -90,6 +91,7 @@ def _load_modeling_skill() -> str:
                         text = text[end + 4:]
                 return text.strip()
         except Exception:  # noqa: BLE001
+            logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
             continue
     return ""
 

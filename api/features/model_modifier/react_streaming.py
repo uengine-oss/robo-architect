@@ -1,4 +1,5 @@
 from __future__ import annotations
+import logging
 
 import re
 import json
@@ -191,7 +192,7 @@ async def stream_react_response(
                 )
         except Exception:
             # If check fails, continue without ingestion context
-            pass
+            logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
 
         def _format_selected_node(node: dict[str, Any]) -> str:
             ntype = node.get("type", "Unknown")
@@ -962,7 +963,7 @@ For Policy actions (반응 정책 — Event ─TRIGGERS→ Policy ─INVOKES→ 
                                         ]:
                                             before[k] = rec.get(k)
                             except Exception:
-                                pass
+                                logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
 
                     # Compute after from updates / rename targetName
                     if change.get("action") == "rename" and change.get("targetName") is not None:

@@ -18,6 +18,7 @@ graph 이름은 **사람이 지은 이름과 분리한다.** 프로젝트 이름
 """
 
 from __future__ import annotations
+import logging
 
 import json
 import os
@@ -286,7 +287,7 @@ def list_projects(uid: str) -> list[dict[str, Any]]:
         "FROM public.app_projects p "
         f"JOIN {engine.GRANTEE} g ON g.graph = p.graph "
         "WHERE g.role = %s "
-        "ORDER BY p.created_at DESC",
+        "ORDER BY p.created_at DESC",  # nosec B608 # 끼우는 것은 코드 상수(표 이름 · 정수)뿐 · 값은 %s 바인딩
         (role,),
     )
     return [_row_to_project(r) for r in rows]
@@ -354,7 +355,7 @@ def analyzer_options(uid: str, graph: str) -> list[dict[str, Any]]:
     # 내 다른 프로젝트의 분석. 사람이 지은 이름으로 보여 준다.
     for row in pg.query(
         "SELECT p.graph, p.value FROM public.app_projects p "
-        f"JOIN {engine.GRANTEE} g ON g.graph = p.graph WHERE g.role = %s", (role,)
+        f"JOIN {engine.GRANTEE} g ON g.graph = p.graph WHERE g.role = %s", (role,)  # nosec B608 # 끼우는 것은 코드 상수(표 이름 · 정수)뿐 · 값은 %s 바인딩
     ):
         if row["graph"] == graph:
             continue
@@ -392,7 +393,7 @@ def _invalidate_binding(role: str, graph: str) -> None:
         from api.platform.identity import connection_binding
         connection_binding.invalidate(role, graph)
     except Exception:  # noqa: BLE001 — 캐시 무효화 실패가 공유를 막으면 안 된다
-        pass
+        logging.getLogger(__name__).debug("예외를 넘김", exc_info=True)
 
 
 # ── 공유 ─────────────────────────────────────────────────────────────
