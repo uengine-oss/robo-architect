@@ -11,7 +11,8 @@
 #   ghcr.io/uengine-oss/robo-posco-authority:{posco-web-<sha>, delivery}  (2026-11-19 부터 — main 의 api 로 굽는다)
 #   ghcr.io/uengine-oss/robo-posco-graph-age:{posco-web-<sha>, delivery}  (AGE 판 — deploy/graph-age, 2026-11-26)
 #
-# 나머지 일곱 장(graph-db · bolt · catalog · fabric · parser · gateway · wireframe)은
+# catalog · fabric · gateway 는 2026-12-07 부터 AGE 판 가지에서 소스로 굽는다(아래 source-build).
+# 나머지(parser · wireframe 등)는
 # 여기서 굽지 않는다. 코드가 각 저장소 main 과 같아(11-18 실측) 2026-11-19 에 납품판 0.1.0 rdel-swp
 # 이미지에 `:delivery` 태그만 옮겼다 — compose 는 열한 장 모두 `:delivery` 를 본다.
 # 각 저장소 CI 로 굽는 일은 그 뒤에.
@@ -41,6 +42,8 @@ on:
       - open-pencil
       - robo-analyzer/robo-data-frontend
       - robo-analyzer/robo-data-analyzer
+      - robo-analyzer/robo-data-catalog
+      - robo-analyzer/robo-data-fabric
       - docker/Dockerfile.api
       - docker/Dockerfile.authority
       - docker/Dockerfile.web
@@ -257,8 +260,84 @@ jobs:
             org.uengine.robo.component=robo-posco-graph-bolt-age
             org.uengine.robo.topology=posco-web
 
-  # 태그만 옮겨 쓰는 ubuntu 네 장(납품판 :delivery)에 꾸러미 올림 한 겹을 얹어 :age 로 낸다(2026-12-03 취약점).
-  # 각 저장소 CI 로 굽게 되면 이 job 은 뺀다. :delivery 는 건드리지 않는다(포스코 지금 판).
+  # 소스에서 굽는 세 장(2026-12-07) — catalog · fabric · gateway. 포스코 소스 점검(취약점 0건)에서
+  # 고친 코드를 이미지에 싣기 위해 납품판 태그 옮겨 쓰기를 그만두고 커밋에서 굽는다.
+  #   catalog · fabric : 이 저장소의 서브모듈 핀 커밋(핀이 곧 판). requirements.lock 으로 라이브러리 판을 굳혔다
+  #   gateway          : 서브모듈이 아니라 아래 ref 로 박는다
+  # 구운 위에 deploy/patch-apt 한 겹(꾸러미 올림)을 그대로 얹는다 — catalog · fabric Dockerfile 에 올림이 없다.
+  # AGE 판 가지에서만 돈다(:age). :delivery 는 건드리지 않는다(포스코 지금 판).
+  source-build:
+    needs: check
+    if: github.ref == 'refs/heads/next/age-release'
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: robo-posco-catalog
+            repository: uengine-oss/robo-data-catalog
+            submodule: robo-analyzer/robo-data-catalog
+          - name: robo-posco-fabric
+            repository: uengine-oss/robo-data-fabric
+            submodule: robo-analyzer/robo-data-fabric
+          - name: robo-posco-gateway
+            repository: uengine-oss/robo-api-gateway
+            ref: 46f20c93b987db94c85dfd084dda66505833e6ea   # robo-api-gateway main · 12-07 보안 고침
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          path: self
+      - id: ref
+        # 서브모듈이면 핀 커밋을, 아니면 matrix.ref 를 쓴다
+        run: |
+          if [ -n "${{ matrix.submodule }}" ]; then
+            ref=$(git -C self ls-tree HEAD "${{ matrix.submodule }}" | awk '{print $3}')
+          else
+            ref="${{ matrix.ref }}"
+          fi
+          [ ${#ref} -eq 40 ] || { echo "::error::커밋을 못 정했다: '$ref'"; exit 1; }
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          echo "tag=posco-age-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ matrix.repository }}
+          ref: ${{ steps.ref.outputs.ref }}
+          path: src
+          persist-credentials: false
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      # 두 번 굽는다(소스 → 꾸러미 올림 겹). 첫 장을 둘째 장의 BASE 로 바로 쓰려고 기본 docker 로 굽는다.
+      - name: 굽기 · 올리기
+        env:
+          IMG: ghcr.io/uengine-oss/${{ matrix.name }}
+          TAG: ${{ steps.ref.outputs.tag }}
+          REF: ${{ steps.ref.outputs.ref }}
+        run: |
+          set -eux
+          docker build --pull -t "local/${{ matrix.name }}:src" \
+            --label org.opencontainers.image.revision="$REF" \
+            --label org.opencontainers.image.source="https://github.com/${{ matrix.repository }}" \
+            src
+          docker build -t "$IMG:$TAG" -t "$IMG:age" \
+            --build-arg BASE="local/${{ matrix.name }}:src" \
+            --label org.opencontainers.image.revision="$REF" \
+            --label org.opencontainers.image.source="https://github.com/${{ matrix.repository }}" \
+            --label org.uengine.robo.app-revision="$GITHUB_SHA" \
+            --label org.uengine.robo.component=${{ matrix.name }} \
+            --label org.uengine.robo.topology=posco-web \
+            --label org.uengine.robo.patch=apt-upgrade \
+            --label org.uengine.robo.build=source \
+            self/deploy/patch-apt
+          docker push "$IMG:$TAG"
+          docker push "$IMG:age"
+
+  # 태그만 옮겨 쓰는 납품판(:delivery)에 꾸러미 올림 한 겹을 얹어 :age 로 낸다(2026-12-03 취약점).
+  # catalog · fabric · gateway 는 12-07 부터 위 source-build 로 옮겼다. 남은 것은 wireframe 하나.
+  # :delivery 는 건드리지 않는다(포스코 지금 판).
   patch-apt:
     needs: check
     if: github.ref == 'refs/heads/next/age-release'
@@ -266,7 +345,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        name: [robo-posco-catalog, robo-posco-fabric, robo-posco-gateway, robo-posco-wireframe]
+        name: [robo-posco-wireframe]
     steps:
       - uses: actions/checkout@v4
         with:
