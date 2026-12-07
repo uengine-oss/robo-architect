@@ -18,9 +18,11 @@ stays browser-side for now.
 
 from __future__ import annotations
 
+import ast
 import asyncio
 import json
 import math
+import operator
 import re
 import uuid
 from typing import Any, AsyncGenerator
@@ -160,16 +162,58 @@ CALC_TOOL = {
 _CALC_ALLOWED = re.compile(r"^[\d\.\s\+\-\*\/\(\),floorceilminmax]+$")
 
 
+_CALC_FUNCS = {"floor": math.floor, "ceil": math.ceil, "min": min, "max": max}
+_CALC_BINOPS = {
+    ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
+    ast.Div: operator.truediv, ast.FloorDiv: operator.floordiv, ast.Pow: operator.pow,
+}
+_CALC_MAX_LEN = 256
+_CALC_MAX_EXP = 16          # 거듭제곱 지수 상한 — 9**9**99 같은 식이 CPU 를 묶지 않게
+_CALC_MAX_ABS = 1e12
+
+
 def _safe_calc(expr: str) -> float:
+    """LLM 이 부르는 배치 계산기. eval 대신 AST 를 직접 계산한다(2026-12-07 점검).
+
+    예전에는 글자 허용 목록 + builtins 없는 eval 이었다 — 탈출은 막혔지만 `9**9**99` 처럼
+    큰 거듭제곱 하나로 API 프로세스를 묶을 수 있었다. 숫자 · + - * / // ** · 괄호 ·
+    floor/ceil/min/max 만 계산하고, 지수와 값의 크기를 막는다.
+    """
     expr = (expr or "").strip()
-    if not _CALC_ALLOWED.fullmatch(expr):
+    if len(expr) > _CALC_MAX_LEN or not _CALC_ALLOWED.fullmatch(expr):
         raise ValueError(f"unsupported calc expression: {expr!r}")
-    # eval with no builtins; only the four allowlisted callables.
-    return eval(  # noqa: S307 — sandboxed
-        expr,
-        {"__builtins__": {}},
-        {"floor": math.floor, "ceil": math.ceil, "min": min, "max": max},
-    )
+    try:
+        tree = ast.parse(expr, mode="eval")
+    except SyntaxError as exc:
+        raise ValueError(f"unsupported calc expression: {expr!r}") from exc
+
+    def ev(node: ast.AST) -> float:
+        if isinstance(node, ast.Expression):
+            return ev(node.body)
+        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)) and not isinstance(node.value, bool):
+            return node.value
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
+            v = ev(node.operand)
+            return v if isinstance(node.op, ast.UAdd) else -v
+        if isinstance(node, ast.BinOp) and type(node.op) in _CALC_BINOPS:
+            left, right = ev(node.left), ev(node.right)
+            if isinstance(node.op, ast.Pow) and abs(right) > _CALC_MAX_EXP:
+                raise ValueError("exponent too large")
+            v = _CALC_BINOPS[type(node.op)](left, right)
+            if isinstance(v, complex) or abs(v) > _CALC_MAX_ABS:
+                raise ValueError("result out of range")
+            return v
+        if (
+            isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+            and node.func.id in _CALC_FUNCS and not node.keywords and node.args
+        ):
+            return _CALC_FUNCS[node.func.id](*[ev(a) for a in node.args])
+        raise ValueError(f"unsupported calc expression: {expr!r}")
+
+    try:
+        return ev(tree)
+    except ZeroDivisionError as exc:
+        raise ValueError("division by zero") from exc
 
 
 # ─── SceneGraph content checks ───────────────────────────────────────────

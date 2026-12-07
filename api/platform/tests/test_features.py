@@ -43,7 +43,8 @@ def test_flag_values(monkeypatch, value, on):
         monkeypatch.setenv("ROBO_FIGMA_ENABLED", value)
     monkeypatch.delenv("ROBO_STANDARD_MCP_URL", raising=False)
     assert features.figma_enabled() is on
-    assert _app().get("/api/features").json() == {"figma": on, "standardItems": False}
+    body = _app().get("/api/features").json()
+    assert body["figma"] is on and body["standardItems"] is False
 
 
 @pytest.mark.parametrize("url,on", [(None, False), ("", False), ("  ", False), ("http://ace.posco.com:8029/mcp", True)])

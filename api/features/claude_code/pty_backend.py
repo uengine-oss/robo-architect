@@ -179,8 +179,16 @@ class _PosixPtyProcess:
             try:
                 os.execvpe(argv[0], argv, env)
             except OSError:
+                pass
+            # claude 가 없으면 셸로 — 단, 이 자리는 fork 된 **자식**이다. exec 가 모두 실패한 채
+            # 예외로 빠지면 자식이 uvicorn 의 나머지 코드를 그대로 이어 돌아(API 프로세스 복제)
+            # 오류 추적을 PTY 로 내보낸다(2026-12-07 점검에서 확인). 무엇이 되든 여기서 끝낸다.
+            try:
                 shell = os.environ.get("SHELL", "/bin/zsh")
-                os.execvpe(shell, [shell], env)
+                os.execvpe(shell, [shell], env)  # nosemgrep — 셸 경로는 서버 환경 값 · 기능은 서버 배포에서 꺼짐 · 웹소켓 인증(12-07 점검)
+            except BaseException:
+                pass
+            os._exit(127)
 
         # ─── Parent ───
         os.close(slave_fd)

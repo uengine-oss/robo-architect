@@ -70,17 +70,27 @@ export const FIGMA_OFF = computed(() => figmaFlag.value === false)
 const standardItemsFlag = ref(null)
 export const STANDARD_ITEMS_VISIBLE = computed(() => standardItemsFlag.value === true)
 
+/**
+ * Claude Code 작업 공간(터미널 · 파일 편집 · 폴더 고르기) — 서버 `.env`(`ROBO_CLAUDE_CODE_ENABLED`)가 정한다
+ * (2026-12-07 점검). 비면 서버 배포(로그인 강제)에서 꺼진다 — 서버 셸 · 파일을 사용자에게 내주게 되므로.
+ * 꺼지면 PRD 창의 "Claude Code 에서 열기" 같은 진입점을 숨긴다. 모르는 동안은 숨기고,
+ * 이 값을 모르는 옛 서버(응답에 키가 없음 · 404)는 지금처럼 보인다.
+ */
+const claudeCodeFlag = ref(null)
+export const CLAUDE_CODE_VISIBLE = computed(() => claudeCodeFlag.value === true)
+
 let featuresLoading = null
 export function loadServerFeatures() {
   if (featuresLoading) return featuresLoading
   featuresLoading = (async () => {
     try {
       const r = await fetch('/api/features')
-      if (r.status === 404) { figmaFlag.value = true; standardItemsFlag.value = false; return }
+      if (r.status === 404) { figmaFlag.value = true; standardItemsFlag.value = false; claudeCodeFlag.value = true; return }
       if (!r.ok) throw new Error(String(r.status))
       const body = await r.json()
       figmaFlag.value = body.figma !== false
       standardItemsFlag.value = body.standardItems === true
+      claudeCodeFlag.value = body.claudeCode !== false
     } catch {
       featuresLoading = null   // 서버에 못 닿았다 — 다음에 다시 읽는다. 그동안은 숨긴 채로 둔다.
     }

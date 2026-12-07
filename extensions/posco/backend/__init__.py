@@ -38,6 +38,9 @@ def register(app, registry) -> None:  # noqa: ARG001
         # 포스코는 Figma 를 쓰지 않는다(2026-11-23) — 사내 서버에 https 가 없어 Figma 앱이 플러그인 연결을 막는다.
         # 쓰게 되면 .env 에 ROBO_FIGMA_ENABLED=true (api/platform/features.py).
         "ROBO_FIGMA_ENABLED": "false",
+        # Claude Code 작업 공간(서버 셸 · 파일 읽기/쓰기)은 포스코에서 쓰지 않는다(Code · Proposals 탭 숨김).
+        # 서버 배포면 비워도 꺼지지만, 포스코는 이름으로 못 박는다(2026-12-07 점검 · api/platform/features.py).
+        "ROBO_CLAUDE_CODE_ENABLED": "false",
     })
 
     # 표준항목 MCP(searchDataDictionary)의 필드 매핑은 `standard_items/mcp_provider.py` 에 있고
