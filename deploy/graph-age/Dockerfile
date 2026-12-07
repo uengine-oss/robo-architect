@@ -45,7 +45,10 @@ COPY --from=build /stage/BUILDINFO /usr/share/postgresql/age-BUILDINFO
 # initdb 가 이 견본을 새 볼륨의 postgresql.conf 로 복사한다 — compose 가 command 를 바꿔도 AGE 가 올라온다
 RUN echo "shared_preload_libraries = 'age'" >> "/usr/share/postgresql/postgresql.conf.sample"
 COPY 10-age.sql /docker-entrypoint-initdb.d/10-age.sql
+# 꾸러미 올림을 언제 다시 받았는지 — 바꾸면 아래 층을 새로 굽는다(2026-12-07: openssl 3.5.10-1~deb13u1 반영)
+ARG APT_REFRESH=2026-12-07
 RUN set -eux; \
+    echo "apt refresh ${APT_REFRESH}"; \
     apt-get update -qq; \
     apt-get upgrade -y -qq --no-install-recommends >/dev/null; \
     rm -rf /var/lib/apt/lists/*; \

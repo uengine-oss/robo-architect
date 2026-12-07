@@ -79,5 +79,13 @@
     "unplugin-icons": "^23.0.1",
     "unplugin-vue-components": "^31.0.0",
     "vite": "^5.0.11"
+  },
+  "overrides": {
+    "dompurify": "^3.5.0",
+    "undici": "^6.29.1",
+    "zod": "^4.6.6",
+    "docx": {
+      "nanoid": "^5.1.16"
+    }
   }
 }
