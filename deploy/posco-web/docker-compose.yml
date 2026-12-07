@@ -562,7 +562,7 @@ services:
       start_period: 15s
 
   parser:
-    image: ghcr.io/uengine-oss/robo-posco-parser:delivery
+    image: ghcr.io/uengine-oss/robo-posco-parser:age   # 12-07 부터 꾸러미 올림 한 겹(deploy/patch-apt)
     restart: unless-stopped
     labels: *labels
     mem_limit: ${ROBO_MEM_PARSER:-0}

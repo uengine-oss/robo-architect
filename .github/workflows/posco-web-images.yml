@@ -336,7 +336,8 @@ jobs:
           docker push "$IMG:age"
 
   # 태그만 옮겨 쓰는 납품판(:delivery)에 꾸러미 올림 한 겹을 얹어 :age 로 낸다(2026-12-03 취약점).
-  # catalog · fabric · gateway 는 12-07 부터 위 source-build 로 옮겼다. 남은 것은 wireframe 하나.
+  # catalog · fabric · gateway 는 12-07 부터 위 source-build 로 옮겼다. 남은 것은 wireframe · parser.
+  # parser 는 12-07 에 더했다 — 그 전에는 :delivery 를 그대로 써서 꾸러미 올림이 없었다(중간 81).
   # :delivery 는 건드리지 않는다(포스코 지금 판).
   patch-apt:
     needs: check
@@ -345,7 +346,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        name: [robo-posco-wireframe]
+        name: [robo-posco-wireframe, robo-posco-parser]
     steps:
       - uses: actions/checkout@v4
         with:
