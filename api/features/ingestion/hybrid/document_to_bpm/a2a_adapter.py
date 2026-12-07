@@ -91,7 +91,7 @@ def _process_id(pdf_name: str, session_id: str, process_name: str) -> str:
     Includes `process_name` so a single PDF with N processes yields N distinct ids.
     """
     raw = f"{pdf_name}|{session_id}|{process_name}".encode("utf-8")
-    return f"proc_{hashlib.sha1(raw).hexdigest()[:12]}"
+    return f"proc_{hashlib.sha1(raw, usedforsecurity=False).hexdigest()[:12]}"  # nosemgrep — ID 축약용 해시(보안 용도 아님 · 12-07 점검)
 
 
 def adapt_a2a_result_to_skeleton(
@@ -238,14 +238,14 @@ def _merge_bpmn_definitions(xmls: list[str]) -> Optional[str]:
     """
     try:
         ET.register_namespace("bpmn", _BPMN_NS)
-        base_root = ET.fromstring(xmls[0])
+        base_root = ET.fromstring(xmls[0])  # nosec B314 — 내부 pdf2bpmn 이 준 BPMN · Python expat 가 엔티티 확장을 막는다(12-07 점검)
         base_processes = {
             (p.get("id") or f"idx{i}"): p
             for i, p in enumerate(base_root.findall("bpmn:process", _NS))
         }
         for extra in xmls[1:]:
             try:
-                extra_root = ET.fromstring(extra)
+                extra_root = ET.fromstring(extra)  # nosec B314 — 내부 pdf2bpmn 이 준 BPMN · Python expat 가 엔티티 확장을 막는다(12-07 점검)
             except ET.ParseError:
                 continue
             for p in extra_root.findall("bpmn:process", _NS):
@@ -330,7 +330,7 @@ def parse_bpmn_xml_per_process(bpmn_xml: str) -> list[BpmSkeleton]:
     element id resolves back to the persisted node (dblclick → inspector), and
     so `flows`/nodes share one id space.
     """
-    root = ET.fromstring(bpmn_xml)
+    root = ET.fromstring(bpmn_xml)  # nosec B314 — 내부 pdf2bpmn 이 준 BPMN · Python expat 가 엔티티 확장을 막는다(12-07 점검)
     process_els: list[ET.Element] = list(root.findall("bpmn:process", _NS))
     if not process_els:
         for child in root.iter():

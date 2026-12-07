@@ -50,7 +50,7 @@ def _normalized_slug(name: str) -> str:
 
 
 def _hash_suffix(source_id: str) -> str:
-    return hashlib.sha1(source_id.encode("utf-8")).hexdigest()[:6]
+    return hashlib.sha1(source_id.encode("utf-8"), usedforsecurity=False).hexdigest()[:6]  # nosemgrep — ID 축약용 해시(보안 용도 아님 · 12-07 점검)
 
 
 def derive_slug(name: str, source_id: str) -> str:

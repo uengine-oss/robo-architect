@@ -30,7 +30,7 @@ def _prompt_env(template_dir: Path) -> Environment:
         loader=FileSystemLoader(str(template_dir)),
         undefined=StrictUndefined,
         keep_trailing_newline=True,
-        autoescape=False,
+        autoescape=False,  # nosec B701 nosemgrep — HTML 이 아니라 LLM 프롬프트 글을 만든다(12-07 점검)
     )
 
 

@@ -37,7 +37,7 @@ _PAGE_BREAK = "\f"
 
 
 def _passage_id(seq: int, heading: str, text: str) -> str:
-    h = hashlib.sha1((heading + "|" + text[:200]).encode("utf-8")).hexdigest()[:10]
+    h = hashlib.sha1((heading + "|" + text[:200]).encode("utf-8"), usedforsecurity=False).hexdigest()[:10]  # nosemgrep — ID 축약용 해시(보안 용도 아님 · 12-07 점검)
     return f"passage_{seq:04d}_{h}"
 
 
