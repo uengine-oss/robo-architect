@@ -46,6 +46,16 @@ $tar = Join-Path $out $Asset
 Remove-Item $tar, "$tar.sha256" -ErrorAction SilentlyContinue
 docker save -o $tar @refs
 if ($LASTEXITCODE) { throw 'docker save 실패' }
+# docker save 가 **오류 없이** 레이어를 빠뜨린 적이 있다(2026-12-08 · Docker 29 containerd 저장소 ·
+# docker v2 형식으로 올린 장 — 3.2GB 여야 할 묶음이 0.9GB). 매니페스트의 레이어가 다 들었는지 본다.
+$inTar = [Collections.Generic.HashSet[string]]::new([string[]](tar -tf $tar))
+$missing = foreach ($m in ((tar -xOf $tar manifest.json) | ConvertFrom-Json)) {
+  foreach ($l in $m.Layers) { if (-not $inTar.Contains($l)) { "$($m.RepoTags[0])  $l" } }
+}
+if ($missing) {
+  $missing | ForEach-Object { Write-Host "  빠진 레이어  $_" }
+  throw "docker save 가 레이어 $(@($missing).Count)개를 빠뜨렸다 — 이 묶음은 쓰지 않는다"
+}
 $hash = (Get-FileHash $tar -Algorithm SHA256).Hash.ToLower()
 # 서버의 sha256sum -c 가 읽는다 — LF 로 쓴다
 [IO.File]::WriteAllText("$tar.sha256", "$hash  $Asset`n")
