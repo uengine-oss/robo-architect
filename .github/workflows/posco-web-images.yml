@@ -188,7 +188,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ github.token }}
       - id: patch
-        # 꾸러미 올림 겹을 얹을 장이면 첫 장은 올리지 않고 이 러너의 docker 에만 싣는다
+        # 꾸러미 올림 겹을 얹을 장이면 아래 build-push 대신 마지막 단계에서 두 번 굽는다
         run: |
           if [ "${{ matrix.apt_upgrade }}" = "true" ] && [ "$GITHUB_REF" = "refs/heads/next/age-release" ]; then
             echo "on=true" >> "$GITHUB_OUTPUT"
@@ -196,12 +196,12 @@ jobs:
             echo "on=false" >> "$GITHUB_OUTPUT"
           fi
       - uses: docker/build-push-action@v6
+        if: steps.patch.outputs.on != 'true'
         with:
           context: ${{ matrix.context || '.' }}
           file: ${{ matrix.dockerfile }}
           build-args: ${{ matrix.build_args }}
-          push: ${{ steps.patch.outputs.on != 'true' }}
-          load: ${{ steps.patch.outputs.on == 'true' }}
+          push: true
           provenance: false
           # 태그 **둘**을 같이 올린다.
           #   posco-web-<sha7>  커밋마다 다른 **불변** 태그 — 되돌리기·대조용
@@ -225,13 +225,28 @@ jobs:
           IMG: ghcr.io/uengine-oss/${{ matrix.name }}
           TAG: ${{ steps.tag.outputs.tag }}
           MOVING: ${{ steps.tag.outputs.moving }}
+          BUILD_ARGS: ${{ matrix.build_args }}
         run: |
           set -eux
-          # 위에서 실은 첫 장을 BASE 로 쓴다 — 로컬 이미지를 보는 기본(docker) 빌더로 굽는다.
-          # 첫 장의 라벨(revision · source · component)은 그대로 물려받는다.
-          docker buildx build --builder default --load             -t "$IMG:$TAG" -t "$IMG:$MOVING"             --build-arg BASE="$IMG:$TAG"             --label org.uengine.robo.patch=apt-upgrade             deploy/patch-apt
-          docker push "$IMG:$TAG"
-          docker push "$IMG:$MOVING"
+          args=()
+          while IFS= read -r a; do [ -n "$a" ] && args+=(--build-arg "$a"); done <<< "$BUILD_ARGS"
+          # 첫 장은 OCI 폴더로만 내고(올리지 않는다) 둘째 장의 BASE 로 넘긴다.
+          # **둘 다 buildx(OCI) 로 올린다** — docker 엔진의 `docker push`(v2 형식)로 올린 장은
+          # 받는 쪽 Docker(containerd 저장소)에서 `docker save` 가 레이어를 빠뜨렸다(2026-12-08 묶음).
+          docker buildx build --pull "${args[@]}" \
+            -f "${{ matrix.dockerfile }}" \
+            --output type=oci,dest=src-oci,tar=false,name=src \
+            "${{ matrix.context || '.' }}"
+          docker buildx build --provenance=false --push \
+            --build-context "src=oci-layout://$PWD/src-oci:latest" \
+            --build-arg BASE=src \
+            -t "$IMG:$TAG" -t "$IMG:$MOVING" \
+            --label org.opencontainers.image.revision="$GITHUB_SHA" \
+            --label org.opencontainers.image.source="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label org.uengine.robo.component=${{ matrix.name }} \
+            --label org.uengine.robo.topology=posco-web \
+            --label org.uengine.robo.patch=apt-upgrade \
+            deploy/patch-apt
 
   # AGE 판 Bolt 게이트웨이 — ontological-db(public) age/main 의 bolt/ 를 정한 커밋으로 굽는다.
   # 그 저장소의 age-supabase/gateway/build.sh 와 같은 방법(rust:1-alpine 정적 musl → alpine 한 장).
@@ -336,12 +351,15 @@ jobs:
           ref: ${{ steps.ref.outputs.ref }}
           path: src
           persist-credentials: false
+      - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
-      # 두 번 굽는다(소스 → 꾸러미 올림 겹). 첫 장을 둘째 장의 BASE 로 바로 쓰려고 기본 docker 로 굽는다.
+      # 두 번 굽는다(소스 → 꾸러미 올림 겹). 첫 장은 OCI 폴더로만 내고 둘째 장의 BASE 로 넘긴다.
+      # **buildx(OCI) 로 올린다** — 전에는 기본 docker 로 굽고 `docker push`(v2 형식)로 올렸는데,
+      # 받는 쪽 Docker(containerd 저장소)에서 `docker save` 가 그 레이어를 빠뜨렸다(2026-12-08 묶음).
       - name: 굽기 · 올리기
         env:
           IMG: ghcr.io/uengine-oss/${{ matrix.name }}
@@ -349,12 +367,14 @@ jobs:
           REF: ${{ steps.ref.outputs.ref }}
         run: |
           set -eux
-          docker build --pull -t "local/${{ matrix.name }}:src" \
+          docker buildx build --pull \
             --label org.opencontainers.image.revision="$REF" \
             --label org.opencontainers.image.source="https://github.com/${{ matrix.repository }}" \
+            --output type=oci,dest=src-oci,tar=false,name=src \
             src
-          docker build -t "$IMG:$TAG" -t "$IMG:age" \
-            --build-arg BASE="local/${{ matrix.name }}:src" \
+          docker buildx build --provenance=false --push -t "$IMG:$TAG" -t "$IMG:age" \
+            --build-context "src=oci-layout://$PWD/src-oci:latest" \
+            --build-arg BASE=src \
             --build-arg PURGE="${{ matrix.purge }}" \
             --label org.opencontainers.image.revision="$REF" \
             --label org.opencontainers.image.source="https://github.com/${{ matrix.repository }}" \
@@ -364,8 +384,6 @@ jobs:
             --label org.uengine.robo.patch=apt-upgrade \
             --label org.uengine.robo.build=source \
             self/deploy/patch-apt
-          docker push "$IMG:$TAG"
-          docker push "$IMG:age"
 
   # 태그만 옮겨 쓰는 납품판(:delivery)에 꾸러미 올림 한 겹을 얹어 :age 로 낸다(2026-12-03 취약점).
   # catalog · fabric · gateway · wireframe 은 12-07 부터 위 source-build 로 옮겼다. 남은 것은 parser(소스 저장소 없음).
