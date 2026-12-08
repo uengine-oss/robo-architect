@@ -101,6 +101,9 @@ jobs:
             submodules: ""
             build_args: |
               CUSTOMER=posco
+            # 패키지 관리자를 빼면 git 도 함께 빠진다(gnutls 에 기댄다) — 포스코는 Proposals 를 끈다(drop-apt.sh)
+            # AGE 판에서는 구운 위에 deploy/patch-apt 겹(꾸러미 올림 + 패키지 관리자 빼기 · 2026-12-08)을 얹는다
+            apt_upgrade: true
           # authority(+authority-init) — 중앙 권한 API. 납품판(fff41f3)은 10-30 에 구운 그대로였다.
           # 이미지가 api 전체를 싣고 고객 확장(CUSTOMER)을 고른다 — api 와 같은 입력으로 굽는다(2026-11-19).
           - name: robo-posco-authority
@@ -108,6 +111,8 @@ jobs:
             submodules: ""
             build_args: |
               CUSTOMER=posco
+            # AGE 판에서는 구운 위에 deploy/patch-apt 겹(꾸러미 올림 + 패키지 관리자 빼기 · 2026-12-08)을 얹는다
+            apt_upgrade: true
           - name: robo-posco-web
             dockerfile: docker/Dockerfile.web
             # web 만 서브모듈 둘이 필요하다 — open-pencil · robo-data-frontend (둘 다 public).
@@ -126,9 +131,8 @@ jobs:
             build_args: |
               RERANKER_MODEL=dragonkue/bge-reranker-v2-m3-ko
               RERANKER_REVISION=2aca5884ecac490192af9ebd86836d9073d826cd
-            # AGE 판에서는 구운 위에 deploy/patch-apt 한 겹(꾸러미 올림)을 얹는다(2026-12-08) —
-            # analyzer Dockerfile 에 올림이 없어 ubuntu:24.04 기반판의 util-linux 6.6(중간 1)이 남았다.
-            # 고친 6.7 은 noble-updates 에만 있다. 소스(서브모듈 핀)는 그대로다.
+            # AGE 판에서는 구운 위에 deploy/patch-apt 겹을 얹는다(2026-12-08) — analyzer Dockerfile 에 올림이
+            # 없어 ubuntu:24.04 기반판의 util-linux 6.6(중간 1)이 남았다. 패키지 관리자 빼기도 같은 겹에서 한다.
             apt_upgrade: true
           # AGE 판 그래프 DB — 일반 postgres:15 + Apache AGE 1.8.0(2026-11-26). Supabase Postgres 이미지를
           # 쓰지 않는다(deploy/graph-age/Dockerfile 머리말). AGE 는 커밋을 확인하고 굽는다.
@@ -136,6 +140,10 @@ jobs:
             dockerfile: deploy/graph-age/Dockerfile
             context: deploy/graph-age
             submodules: ""
+            # AGE 판에서는 구운 위에 deploy/patch-apt 겹(꾸러미 올림 + 패키지 관리자 빼기 · 2026-12-08)을 얹는다
+            apt_upgrade: true
+            # postgres 로 돈다 — 겹 끝에 실행 사용자를 되돌린다(root 로 남기면 진입점이 gosu 를 찾다 죽는다)
+            run_user: postgres
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
     steps:
@@ -219,7 +227,7 @@ jobs:
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.uengine.robo.component=${{ matrix.name }}
             org.uengine.robo.topology=posco-web
-      - name: 꾸러미 올림 겹(AGE 판 · apt_upgrade)
+      - name: 꾸러미 올림 · 패키지 관리자 빼기 겹(AGE 판 · apt_upgrade)
         if: steps.patch.outputs.on == 'true'
         env:
           IMG: ghcr.io/uengine-oss/${{ matrix.name }}
@@ -240,6 +248,8 @@ jobs:
           docker buildx build --provenance=false --push \
             --build-context "src=oci-layout://$PWD/src-oci:latest" \
             --build-arg BASE=src \
+            --build-arg DROP_APT=1 \
+            --build-arg RUN_USER="${{ matrix.run_user || 'root' }}" \
             -t "$IMG:$TAG" -t "$IMG:$MOVING" \
             --label org.opencontainers.image.revision="$GITHUB_SHA" \
             --label org.opencontainers.image.source="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
@@ -376,6 +386,7 @@ jobs:
             --build-context "src=oci-layout://$PWD/src-oci:latest" \
             --build-arg BASE=src \
             --build-arg PURGE="${{ matrix.purge }}" \
+            --build-arg DROP_APT=1 \
             --label org.opencontainers.image.revision="$REF" \
             --label org.opencontainers.image.source="https://github.com/${{ matrix.repository }}" \
             --label org.uengine.robo.app-revision="$GITHUB_SHA" \
@@ -416,6 +427,7 @@ jobs:
           build-args: |
             BASE=ghcr.io/uengine-oss/${{ matrix.name }}:delivery
             PURGE=wget
+            DROP_APT=1
           push: true
           provenance: false
           tags: |
