@@ -126,6 +126,10 @@ jobs:
             build_args: |
               RERANKER_MODEL=dragonkue/bge-reranker-v2-m3-ko
               RERANKER_REVISION=2aca5884ecac490192af9ebd86836d9073d826cd
+            # AGE 판에서는 구운 위에 deploy/patch-apt 한 겹(꾸러미 올림)을 얹는다(2026-12-08) —
+            # analyzer Dockerfile 에 올림이 없어 ubuntu:24.04 기반판의 util-linux 6.6(중간 1)이 남았다.
+            # 고친 6.7 은 noble-updates 에만 있다. 소스(서브모듈 핀)는 그대로다.
+            apt_upgrade: true
           # AGE 판 그래프 DB — 일반 postgres:15 + Apache AGE 1.8.0(2026-11-26). Supabase Postgres 이미지를
           # 쓰지 않는다(deploy/graph-age/Dockerfile 머리말). AGE 는 커밋을 확인하고 굽는다.
           - name: robo-posco-graph-age
@@ -183,12 +187,21 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
+      - id: patch
+        # 꾸러미 올림 겹을 얹을 장이면 첫 장은 올리지 않고 이 러너의 docker 에만 싣는다
+        run: |
+          if [ "${{ matrix.apt_upgrade }}" = "true" ] && [ "$GITHUB_REF" = "refs/heads/next/age-release" ]; then
+            echo "on=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "on=false" >> "$GITHUB_OUTPUT"
+          fi
       - uses: docker/build-push-action@v6
         with:
           context: ${{ matrix.context || '.' }}
           file: ${{ matrix.dockerfile }}
           build-args: ${{ matrix.build_args }}
-          push: true
+          push: ${{ steps.patch.outputs.on != 'true' }}
+          load: ${{ steps.patch.outputs.on == 'true' }}
           provenance: false
           # 태그 **둘**을 같이 올린다.
           #   posco-web-<sha7>  커밋마다 다른 **불변** 태그 — 되돌리기·대조용
@@ -206,6 +219,19 @@ jobs:
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.uengine.robo.component=${{ matrix.name }}
             org.uengine.robo.topology=posco-web
+      - name: 꾸러미 올림 겹(AGE 판 · apt_upgrade)
+        if: steps.patch.outputs.on == 'true'
+        env:
+          IMG: ghcr.io/uengine-oss/${{ matrix.name }}
+          TAG: ${{ steps.tag.outputs.tag }}
+          MOVING: ${{ steps.tag.outputs.moving }}
+        run: |
+          set -eux
+          # 위에서 실은 첫 장을 BASE 로 쓴다 — 로컬 이미지를 보는 기본(docker) 빌더로 굽는다.
+          # 첫 장의 라벨(revision · source · component)은 그대로 물려받는다.
+          docker buildx build --builder default --load             -t "$IMG:$TAG" -t "$IMG:$MOVING"             --build-arg BASE="$IMG:$TAG"             --label org.uengine.robo.patch=apt-upgrade             deploy/patch-apt
+          docker push "$IMG:$TAG"
+          docker push "$IMG:$MOVING"
 
   # AGE 판 Bolt 게이트웨이 — ontological-db(public) age/main 의 bolt/ 를 정한 커밋으로 굽는다.
   # 그 저장소의 age-supabase/gateway/build.sh 와 같은 방법(rust:1-alpine 정적 musl → alpine 한 장).

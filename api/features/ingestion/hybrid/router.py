@@ -57,6 +57,7 @@ from api.features.ingestion.ingestion_sessions import (
     add_event,
     create_session,
     delete_session,
+    get_owned_session,
     get_session,
     subscribe,
     unsubscribe,
@@ -210,7 +211,7 @@ async def upload_hybrid(
 
 @router.get("/stream/{session_id}")
 async def stream_hybrid(session_id: str, request: Request, reconnect: bool = False):
-    session = get_session(session_id)
+    session = get_owned_session(session_id, request_uid(request))
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
 
@@ -547,6 +548,7 @@ class PromoteToEsRequest(BaseModel):
 @router.post("/{session_id}/promote-to-es")
 async def promote_start(
     session_id: str,
+    request: Request,
     body: PromoteToEsRequest | None = None,
 ) -> dict[str, Any]:
     """Start Phase 5 Event Storming promotion for a finished BPM session.
@@ -566,6 +568,12 @@ async def promote_start(
     only matter at the ES stage (BPM analysis is language-neutral and has no
     UI phase).
     """
+    # 이 아이디로 적재 세션을 다시 만든다 — 남이 돌리고 있는 세션이면 아무것도 하지
+    # 않는다(지우기 · 덮어쓰기 전에 본다).
+    uid = request_uid(request)
+    if get_session(session_id) is not None and get_owned_session(session_id, uid) is None:
+        raise HTTPException(status_code=404, detail="Session not found")
+
     # **기존 ES를 지우기 전에** BPM이 현재 프로젝트의 현재 분석과 같은지 본다.
     # 불일치인데 먼저 clear하면 재생성도 못 하고 앞판만 잃는다.
     try:
@@ -610,6 +618,7 @@ async def promote_start(
     # pipeline (BPM + Event Storming) carries one unified `session_id` — no
     # split between a BpmSession id and a separate ingestion id.
     ingestion_session = create_session(session_id)
+    ingestion_session.uid = uid
     ingestion_session.source_type = "hybrid"
     ingestion_session.hybrid_source_session_id = session_id
     ingestion_session.content = ""  # downstream phases don't use ctx.content in hybrid mode

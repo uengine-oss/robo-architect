@@ -29,8 +29,9 @@ from api.features.ingestion.ingestion_sessions import (
     add_event,
     create_session,
     delete_session,
-    get_session,
+    get_owned_session,
     list_active_sessions,
+    session_visible_to,
     subscribe,
     unsubscribe,
     wait_if_paused,
@@ -318,13 +319,13 @@ async def design_for_user_stories(
 
 
 @router.get("/session/{session_id}/status")
-async def get_ingestion_session_status(session_id: str) -> dict[str, Any]:
+async def get_ingestion_session_status(session_id: str, request: Request) -> dict[str, Any]:
     """
     Page refresh recovery / session restore helper.
 
     Returns whether the session is still active, plus a compact status snapshot.
     """
-    session = get_session(session_id)
+    session = get_owned_session(session_id, request_uid(request))
     if not session:
         return {"active": False, "reason": "Session not found or expired"}
 
@@ -361,7 +362,7 @@ async def stream_progress(session_id: str, request: Request, reconnect: bool = F
     SSE endpoint for streaming ingestion progress.
     Client should connect after receiving session_id from /upload.
     """
-    session = get_session(session_id)
+    session = get_owned_session(session_id, request_uid(request))
 
     if not session:
         SmartLogger.log(
@@ -493,7 +494,7 @@ async def pause_ingestion(session_id: str, request: Request) -> dict[str, Any]:
 
     Note: the workflow pauses at the next checkpoint (cooperative pause).
     """
-    session = get_session(session_id)
+    session = get_owned_session(session_id, request_uid(request))
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
 
@@ -510,7 +511,7 @@ async def pause_ingestion(session_id: str, request: Request) -> dict[str, Any]:
 @router.post("/{session_id}/resume")
 async def resume_ingestion(session_id: str, request: Request) -> dict[str, Any]:
     """Resume a paused ingestion process."""
-    session = get_session(session_id)
+    session = get_owned_session(session_id, request_uid(request))
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
 
@@ -530,7 +531,7 @@ async def resume_ingestion(session_id: str, request: Request) -> dict[str, Any]:
 @router.post("/{session_id}/cancel")
 async def cancel_ingestion(session_id: str, request: Request) -> dict[str, Any]:
     """Cancel an ongoing ingestion process."""
-    session = get_session(session_id)
+    session = get_owned_session(session_id, request_uid(request))
     if not session:
         # Session already expired/deleted - return success since cancellation intent is clear
         SmartLogger.log(
@@ -620,7 +621,8 @@ async def disable_cache() -> dict[str, Any]:
 
 @router.get("/sessions")
 async def list_sessions(request: Request) -> list[dict[str, Any]]:
-    """List all active ingestion sessions."""
+    """List this user's active ingestion sessions (others' are not shown)."""
+    uid = request_uid(request)
     SmartLogger.log(
         "INFO",
         "List ingestion sessions: returning in-memory active sessions.",
@@ -637,6 +639,7 @@ async def list_sessions(request: Request) -> list[dict[str, Any]]:
             "isWorkflowRunning": bool(getattr(s, "is_workflow_running", False)),
         }
         for s in list_active_sessions()
+        if session_visible_to(s, uid)
     ]
 
 

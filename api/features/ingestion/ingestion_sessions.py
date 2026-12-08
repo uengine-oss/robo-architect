@@ -21,6 +21,8 @@ class IngestionSession:
 
     id: str
     project_graph: Optional[str] = None
+    # 세션을 연 사람(토큰의 sub). 비어 있으면 주인 없음 — 단일 PC · 인증 끔.
+    uid: str = ""
     status: IngestionPhase = IngestionPhase.UPLOAD
     progress: int = 0
     message: str = ""
@@ -93,6 +95,25 @@ def get_session(session_id: str) -> Optional[IngestionSession]:
     from api.features.ingestion.server_scope import execution_scope
     scope = execution_scope.get()
     if scope and session and session.project_graph != scope.graph:
+        return None
+    return session
+
+
+def session_visible_to(session: IngestionSession, uid: str | None) -> bool:
+    """이 사람이 이 세션을 보고 움직여도 되는가.
+
+    세션은 연 사람의 것이다. 같은 프로젝트의 다른 사람이라도 남의 적재를
+    엿보거나(스트림 · 상태) 멈추고 취소하지 못한다. 주인이 없는 세션
+    (단일 PC · 인증을 끈 구성)은 예전처럼 누구나 본다.
+    """
+    owner = getattr(session, "uid", "") or ""
+    return not owner or owner == (uid or "")
+
+
+def get_owned_session(session_id: str, uid: str | None) -> Optional[IngestionSession]:
+    """`get_session` + 주인 확인. 남의 세션은 없는 것과 같이 `None`."""
+    session = get_session(session_id)
+    if session is None or not session_visible_to(session, uid):
         return None
     return session
 
