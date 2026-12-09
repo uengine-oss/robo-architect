@@ -7,12 +7,14 @@ import { shouldAskProjectHome } from '@/app/codeEntry'
 import { computed, onMounted, ref } from 'vue'
 import { useThemeStore } from '@/app/theme.store'
 import { useSessionStore } from '@/features/desktop-launcher/stores/session-store.js'
-import { LEGACY_FEATURES, legacyFeature, openLegacyFeature } from '@/features/analysis/legacyNav'
-import { visibleTabs } from '@/app/customer'
+import { LEGACY_FEATURES, filterLegacyFeatures, legacyFeature, openLegacyFeature } from '@/features/analysis/legacyNav'
+import { customer, visibleTabs } from '@/app/customer'
 import { FIGMA_VISIBLE } from '@/app/featureVisibility'
 import { useRuntimeStore } from '@/features/runtime-status/runtime.store.js'
 import { detectShellTabs, railTabTarget, wantsInPlace } from './railTabs'
 
+// 고객이 감춘 레거시 메뉴는 레일에 안 그린다(분석기에도 같은 값을 넘긴다 — AnalysisPanel)
+const legacyItems = filterLegacyFeatures(LEGACY_FEATURES, customer.legacy.hiddenFeatures)
 const props = defineProps({
   activeTab: { type: String, default: 'Proposals' },
 })
@@ -114,7 +116,7 @@ const graphLabel = computed(() => session.graph || (session.isDesktop ? '—' : 
     </div>
     <div v-if="legacyOnlyRail" class="rail__items" aria-label="레거시">
       <button
-        v-for="f in LEGACY_FEATURES"
+        v-for="f in legacyItems"
         :key="f.id"
         class="rail__item"
         :class="{ 'is-active': legacyFeature === f.id }"
@@ -141,7 +143,7 @@ const graphLabel = computed(() => session.graph || (session.isDesktop ? '—' : 
       <!-- 웹 판: 레거시 화면일 때 그 메뉴를 레일 안에 붙인다 -->
       <div v-if="isLegacy" class="rail__sub" aria-label="레거시">
         <button
-          v-for="f in LEGACY_FEATURES"
+          v-for="f in legacyItems"
           :key="f.id"
           class="rail__item rail__item--sub"
           :class="{ 'is-active': legacyFeature === f.id }"

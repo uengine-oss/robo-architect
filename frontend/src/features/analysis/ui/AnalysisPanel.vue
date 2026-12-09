@@ -153,6 +153,8 @@ async function mountRemote() {
       neo4jDatabase,
       onProjectRootChange: persistRoot,
       hideNav: true,
+      // 고객이 감춘 기능 — 분석기가 그 메뉴로 못 가고, 그 기능에 기대는 버튼도 숨긴다
+      hiddenFeatures: [...(customer.legacy.hiddenFeatures || [])],
       onFeatureChange: (id) => { legacyFeature.value = id },
     })
     bindLegacyNav((id) => remote.default.setFeature?.(id))

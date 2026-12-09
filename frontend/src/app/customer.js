@@ -28,6 +28,9 @@ const DEFAULTS = Object.freeze({
   legacy: {
     // 'auto' = 데스크톱이 고른 폴더가 있으면 경로 모드, 없으면 업로드 · 'upload' = 늘 폴더 업로드.
     sourceMode: 'auto',
+    // 레거시 메뉴에서 감출 분석기 기능 id(upload · datasources · graph · schema). 분석기에도 넘겨
+    // 그 기능에 기대는 버튼까지 숨긴다(예: 'datasources' — 데이터 소스 연결을 안 쓰는 판).
+    hiddenFeatures: [],
   },
   projects: {
     // 새 프로젝트에 대상 폴더(Proposals·Code 의 작업 경로)를 받나.
