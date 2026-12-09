@@ -15,7 +15,7 @@ import pytest
 from api.platform import ai_gateway as gw
 from api.platform import embeddings as emb
 
-GATEWAY = "http://aigpt.posco.net/gpgpta01-gpt/v1"
+GATEWAY = "http://gateway.example.com/v1"
 
 _KEYS = (
     "PGPT_BASE_URL", "PGPT_API_KEY", "PGPT_CHAT_MODEL",
@@ -92,15 +92,15 @@ def test_채팅만_옮긴_상태가_진단에_뜬다(monkeypatch):
 
 def test_임베딩을_명시하면_그때_따라간다(monkeypatch):
     monkeypatch.setenv("PGPT_BASE_URL", GATEWAY)
-    monkeypatch.setenv("PGPT_EMBEDDING_BASE_URL", "http://embed.posco.net/v1")
+    monkeypatch.setenv("PGPT_EMBEDDING_BASE_URL", "http://embed.example.com/v1")
     monkeypatch.setenv("PGPT_EMBEDDING_API_KEY", "embed-key")
 
     assert gw.embedding_overrides() == {
-        "base_url": "http://embed.posco.net/v1",
+        "base_url": "http://embed.example.com/v1",
         "api_key": "embed-key",
     }
     state = emb.describe()
-    assert state["baseUrl"] == "http://embed.posco.net/v1"
+    assert state["baseUrl"] == "http://embed.example.com/v1"
     # 임베딩 자리가 잡혔으니 '따라갈 위험'은 사라져야 한다.
     assert state["sharesChatEndpoint"] is False
     paths = {p["id"]: p for p in gw.describe()["paths"]}

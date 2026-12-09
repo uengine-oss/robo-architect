@@ -19,9 +19,9 @@ def settings(monkeypatch):
         "SWP_IDX_DEPT", "SWP_EMAIL_FALLBACK_DOMAIN", "SWP_SSO_TIMEOUT_S",
     ):
         monkeypatch.delenv(key, raising=False)
-    # 주소 기본값은 코어가 아니라 포스코 확장 프로필에 있다(통합 P5) — 현장과 같은 길로 채운다.
+    # 주소 기본값은 코어가 아니라 고객 확장 프로필에 있다 — 공개 견본 확장으로 같은 길을 밟는다.
     from api.extensions import Registry
-    from extensions.posco.backend import register
+    from extensions.example.backend import register
     reg = Registry()
     register(None, reg)
     for key, value in reg.env_defaults.items():
@@ -40,7 +40,7 @@ def _spec_response(**over):
     parts[1] = over.get("empno", "A123456")
     parts[4] = over.get("dept", "%EC%84%A4%EA%B3%84%ED%8C%80")  # 설계팀
     parts[8] = over.get("display", "HONG%20GILDONG")
-    parts[9] = over.get("mail", "hong@posco.com")
+    parts[9] = over.get("mail", "hong@example.com")
     return _csv(*parts)
 
 
@@ -57,7 +57,7 @@ def test_parses_spec_ordered_response(settings):
     assert user.empno == "A123456"
     assert user.username == "hong.gildong"
     assert user.name == "HONG GILDONG"   # URL 디코드
-    assert user.email == "hong@posco.com"
+    assert user.email == "hong@example.com"
     assert user.department == "설계팀"    # URL 디코드
     assert user.source == "swp"
 
@@ -72,10 +72,10 @@ def test_field_drift_email_and_name_follow_the_at_sign(settings):
     parts[0] = "hong.gildong"
     parts[1] = "A123456"
     parts[9] = "HONG%20GILDONG"
-    parts[10] = "hong@posco.com"
+    parts[10] = "hong@example.com"
     user = parse_user_info(_csv(*parts), settings)
 
-    assert user.email == "hong@posco.com"
+    assert user.email == "hong@example.com"
     assert user.name == "HONG GILDONG"
 
 
@@ -83,7 +83,7 @@ def test_email_falls_back_to_synthesized_address(settings):
     """메일이 비면 사번으로 합성한다 — 식별 키가 비는 것을 막는다."""
     user = parse_user_info(_spec_response(mail="", display="HONG"), settings)
 
-    assert user.email == "A123456@posco.local"
+    assert user.email == "A123456@example.local"
 
 
 def test_display_name_falls_back_to_login_id(settings):
@@ -98,7 +98,7 @@ def test_display_name_falls_back_to_login_id(settings):
 def test_login_id_used_when_empno_missing(settings):
     parts = [""] * 10
     parts[0] = "hong.gildong"
-    parts[9] = "hong@posco.com"
+    parts[9] = "hong@example.com"
     user = parse_user_info(_csv(*parts), settings)
 
     assert user.id == "hong.gildong"
@@ -126,7 +126,7 @@ def test_no_identifier_returns_none(settings):
     """
     parts = [""] * 10
     parts[0] = ""
-    parts[9] = "hong@posco.com"
+    parts[9] = "hong@example.com"
     # 첫 필드가 비면 애초에 미인증으로 본다.
     assert parse_user_info(_csv(*parts), settings) is None
 
@@ -160,10 +160,10 @@ def test_field_indexes_are_env_adjustable(monkeypatch):
 
 
 def test_redirect_url_encodes_callback(settings):
-    url = build_redirect_url(settings, "https://robo.posco.net/auth/callback?x=1")
+    url = build_redirect_url(settings, "https://robo.example.com/auth/callback?x=1")
 
     assert url.startswith(settings.redirect_url)
-    assert "https%3A%2F%2Frobo.posco.net%2Fauth%2Fcallback%3Fx%3D1" in url
+    assert "https%3A%2F%2Frobo.example.com%2Fauth%2Fcallback%3Fx%3D1" in url
 
 
 # ---------------------------------------------------------------------------
@@ -197,13 +197,13 @@ def test_callback_allowlist_defaults_to_loopback_only(monkeypatch):
 
 
 def test_callback_allowlist_matches_origin(monkeypatch):
-    monkeypatch.setenv("AUTH_CALLBACK_ALLOWLIST", "https://robo.posco.net, https://robo2.posco.net/")
+    monkeypatch.setenv("AUTH_CALLBACK_ALLOWLIST", "https://robo.example.com, https://robo2.example.com/")
 
-    assert is_allowed_callback("https://robo.posco.net/auth/callback") is True
-    assert is_allowed_callback("https://robo2.posco.net/auth/callback") is True
+    assert is_allowed_callback("https://robo.example.com/auth/callback") is True
+    assert is_allowed_callback("https://robo2.example.com/auth/callback") is True
     # 호스트가 부분 일치하는 공격 도메인을 걸러낸다.
-    assert is_allowed_callback("https://robo.posco.net.evil.com/cb") is False
-    assert is_allowed_callback("http://robo.posco.net/cb") is False  # scheme 다름
+    assert is_allowed_callback("https://robo.example.com.evil.com/cb") is False
+    assert is_allowed_callback("http://robo.example.com/cb") is False  # scheme 다름
     assert is_allowed_callback("http://localhost:5173/cb") is False  # 목록이 있으면 loopback 자동허용 없음
 
 

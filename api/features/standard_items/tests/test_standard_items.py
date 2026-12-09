@@ -400,22 +400,3 @@ def test_persistence_writes_standard_only_for_annotated_rows():
     # 자동 확정 칸도 같이 쓰고, 칸이 없는 행은 null 로 채워 넘긴다
     assert "p.standardConfirmedBy = row.standardConfirmedBy" in std_q and "p.standardPrevJson" in std_q
     assert std[0][0]["standardConfirmedBy"] is None and "originalDisplayName" in std[0][0]
-
-
-@pytest.mark.parametrize("json_mode", [False, True])
-def test_probe_script_against_fake(json_mode):
-    server, url = start_in_thread(json_response=json_mode)
-    try:
-        proc = subprocess.run(
-            [sys.executable, str(REPO / "deploy/posco-web/probe-standard-mcp.py"), "주문번호", url],
-            capture_output=True, timeout=30,
-        )
-    finally:
-        server.should_exit = True
-    out = proc.stdout.decode("utf-8", "replace")
-    assert proc.returncode == 0, out + proc.stderr.decode("utf-8", "replace")
-    assert "searchDataDictionary" in out
-    assert "2 건" in out
-    assert "정확히 같은 것: 1 건" in out
-    assert "standardItemStatus 값: 사용" in out
-    assert "✗ 없음" not in out
