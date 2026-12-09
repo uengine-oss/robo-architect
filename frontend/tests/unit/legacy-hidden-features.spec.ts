@@ -1,7 +1,7 @@
 /**
  * 레거시 메뉴 감추기 — 고객 확장의 `legacy.hiddenFeatures`.
  *
- * 포스코 AGE 판에서는 데이터 소스 연결(fabric)이 동작하지 않아 `datasources` 를 감춘다(2026-12-09).
+ * 예: 어떤 고객의 AGE 판에서는 데이터 소스 연결(fabric)이 동작하지 않아 `datasources` 를 감춘다(2026-12-09).
  * 레일은 이 함수로 거르고, 같은 값을 분석기 mount 에 넘겨 그 기능에 기대는 버튼까지 숨긴다.
  */
 import { test, expect } from '@playwright/test'
