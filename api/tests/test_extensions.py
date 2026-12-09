@@ -164,3 +164,28 @@ def test_이미지_안_확장은_source_image(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("ROBO_CUSTOMER", "example")
     extensions.load_extensions(_App())
     assert extensions.extension_info() == {"customer": "example", "source": "image"}
+
+
+def test_헬스_응답에_읽은_확장이_실린다(monkeypatch: pytest.MonkeyPatch):
+    # /api/health 가 extension_info 를 싣는다 — import 가 빠지면 NameError 로 헬스가 500 이 된다(2026-12-09 예행)
+    import asyncio
+    from contextlib import contextmanager
+    from types import SimpleNamespace
+
+    from api.features.health import router as health
+
+    class _S:
+        def run(self, *_a, **_k):
+            return None
+
+    @contextmanager
+    def _session():
+        yield _S()
+
+    monkeypatch.setattr(health, "get_session", _session)
+    monkeypatch.setattr(health, "http_context", lambda _r: {})
+    monkeypatch.setenv("ROBO_CUSTOMER", "example")
+    extensions.load_extensions(_App())
+    out = asyncio.run(health.health_check(SimpleNamespace()))
+    assert out["status"] == "healthy"
+    assert out["extension"] == {"customer": "example", "source": "image"}
