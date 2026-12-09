@@ -10,6 +10,7 @@ import { useAuthStore } from '@/features/auth/auth.store.js'
 import UserAdminSection from '@/features/auth/ui/UserAdminSection.vue'
 import AiRoutingSection from '@/features/auth/ui/AiRoutingSection.vue'
 import LlmModelSection from '@/features/llmModels/ui/LlmModelSection.vue'
+import ExtSlot from '@/app/ExtSlot.vue'
 
 const auth = useAuthStore()
 
@@ -275,6 +276,8 @@ function reloadAfterClear() {
 
           <!-- 생성 모델 — 사용자마다 (게이트웨이 /models) -->
           <LlmModelSection v-if="auth.authenticated" />
+          <!-- 고객 화면 조각(실행 중 확장 · 없으면 아무것도 안 그림) -->
+          <ExtSlot name="settings.section" />
 
           <!-- Generation Output Language Setting (feature 031) -->
           <div class="settings-section">

@@ -32,4 +32,9 @@ export default {
     description: '이벤트 스토밍 요소로 Java 프로젝트를 생성합니다(견본).',
     packagePrefix: 'com.example',
   },
+  // 고객 화면 조각(웹 컴포넌트) — 실행 중 불러온 확장에서만 끼운다(빌드 때 확장에서는 주소 기준이 없어 뺀다).
+  // module 은 이 파일 기준 상대 주소. 그 모듈이 customElements.define(tag, …) 을 한다.
+  elements: [
+    { slot: 'login.footer', tag: 'example-login-note', module: './elements/login-note.js' },
+  ],
 }

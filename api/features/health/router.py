@@ -28,7 +28,7 @@ async def health_check(request: Request):
             category="api.health.ok",
             params={**http_context(request), "neo4j": "connected"},
         )
-        return {"status": "healthy", "neo4j": "connected"}
+        return {"status": "healthy", "neo4j": "connected", "extension": extension_info()}
     except Exception as e:
         SmartLogger.log(
             "ERROR",
@@ -36,6 +36,6 @@ async def health_check(request: Request):
             category="api.health.error",
             params={**http_context(request), "error": {"type": type(e).__name__, "message": str(e)}},
         )
-        return {"status": "unhealthy", "error": str(e)}
+        return {"status": "unhealthy", "error": str(e), "extension": extension_info()}
 
 

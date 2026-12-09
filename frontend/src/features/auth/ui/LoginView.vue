@@ -10,6 +10,7 @@
  */
 import { ref, computed, onMounted } from 'vue'
 import { useAuthStore } from '../auth.store.js'
+import ExtSlot from '@/app/ExtSlot.vue'
 
 const auth = useAuthStore()
 const loginId = ref('')
@@ -149,6 +150,8 @@ async function submitSso() {
 
         <p v-if="error" class="login__error">{{ error }}</p>
       </template>
+      <!-- 고객 화면 조각(실행 중 확장 · 없으면 아무것도 안 그림) -->
+      <ExtSlot name="login.footer" />
     </div>
   </div>
 </template>

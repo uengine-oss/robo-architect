@@ -99,7 +99,8 @@ async def central_guard(request: Request, call_next):
 @app.get("/healthz")
 def health():
     policy = store.get_policy()
-    return {"status": "ok", "initialized": policy["initialized"]}
+    from api.extensions import extension_info
+    return {"status": "ok", "initialized": policy["initialized"], "extension": extension_info()}
 
 
 @app.post("/api/auth/introspect")
