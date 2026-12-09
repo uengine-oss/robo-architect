@@ -19,5 +19,3 @@
 # 깨진다. `check.sh` 가 이제 이름을 대며 잡지만, 애초에 생기지 않게 둔다.
 .env.example text eol=lf
 
-# tiktoken 사전 — tiktoken 이 sha256 으로 대조한다. 줄바꿈을 한 글자도 바꾸지 않는다.
-deploy/posco-web/tiktoken-cache/* -text

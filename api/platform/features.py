@@ -4,7 +4,7 @@
 Figma 앱이 플러그인 연결을 막아, PC 마다 우회 없이는 쓸 수 없다.
 
     ROBO_FIGMA_ENABLED   비우면 켜짐(지금과 같음) · false/0/off/no 면 꺼짐
-                         포스코 확장(extensions/posco/backend)은 기본값을 false 로 둔다.
+                         고객 확장(extensions/<고객>/backend)이 기본값을 false 로 둘 수 있다.
 
 꺼지면
 - 화면: `GET /api/features` 의 `figma: false` 를 보고 Figma 진입점을 모두 숨긴다(안 정한 기능은 숨김 원칙).

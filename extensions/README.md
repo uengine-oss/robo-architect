@@ -7,7 +7,7 @@ extensions/
   _default/           고객 없음 = 지금 main 동작(빈 값)
     backend/__init__.py   register(app, registry) — 아무것도 안 넣는다
     frontend/index.js     export default { id: 'default' }
-  posco/              POSCO — 남은 이전 목록은 posco/README.md
+  example/            공개 견본 — 고객 확장이 채울 수 있는 자리를 가짜 값으로 보인다(코어 시험 · CI 행렬)
 ```
 
 | 입력 | 어디서 | 효과 |
@@ -19,5 +19,6 @@ extensions/
 규칙
 - 코어 코드에 고객 이름으로 분기(`if posco`)를 쓰지 않는다. 코어는 **등록부·`customer` 값만** 읽는다.
 - 없는 고객을 고르면 빌드·기동이 멈춘다 — 기본 판으로 조용히 나가지 않게.
-- 새 고객 = 이 폴더에 `<고객>/` 하나 + 프로필. 브랜치를 만들지 않는다.
+- 실제 고객 확장은 이 저장소에 두지 않는다 — 고객마다 private 저장소 `uengine-oss/robo-ext-<고객>` 에 `extensions/<고객>/` 을 두고, 그 저장소 CI 가 이 코어를 정한 커밋으로 받아 같은 자리에 복사한 뒤 `CUSTOMER=<고객>` 으로 굽는다(2026-12-09). 브랜치를 만들지 않는다.
+- 새 고객 = `example/` 을 본보기로 private 저장소 하나.
 - 기본 빌드에 고객 문자열이 새지 않는지 `node scripts/check-customer-leaks.mjs <dist>` 로 본다.

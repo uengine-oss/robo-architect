@@ -30,12 +30,12 @@ def test_고객을_안_주면_default_이고_자리가_비어_있다():
     assert reg == extensions.Registry()
 
 
-def test_posco_를_고르면_posco_값이_들어온다(monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setenv("ROBO_CUSTOMER", "posco")
+def test_견본_고객을_고르면_견본_값이_들어온다(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("ROBO_CUSTOMER", "example")
     reg = extensions.load_extensions(_App())
-    assert reg.llm_overrides["default_model"] == "gpt-4.1"
+    assert reg.llm_overrides["default_model"] == "gpt-4.1-mini"
     assert reg.deliverable_policies["allowed_formats"] == ["docx"]
-    assert [t["name"] for t in reg.template_sets] == ["template-poscodx"]
+    assert [t["name"] for t in reg.template_sets] == ["template-example"]
 
 
 def test_없는_고객은_기동을_멈춘다(monkeypatch: pytest.MonkeyPatch):
@@ -46,14 +46,14 @@ def test_없는_고객은_기동을_멈춘다(monkeypatch: pytest.MonkeyPatch):
 
 
 def test_모양이_틀린_고객_이름은_막는다(monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setenv("ROBO_CUSTOMER", "../posco")
+    monkeypatch.setenv("ROBO_CUSTOMER", "../example")
     with pytest.raises(extensions.ExtensionError):
         extensions.load_extensions(_App())
 
 
 def test_한_기동에_두_고객을_읽지_않는다(monkeypatch: pytest.MonkeyPatch):
     extensions.load_extensions(_App())
-    monkeypatch.setenv("ROBO_CUSTOMER", "posco")
+    monkeypatch.setenv("ROBO_CUSTOMER", "example")
     with pytest.raises(extensions.ExtensionError):
         extensions.load_extensions(_App())
 
@@ -73,15 +73,15 @@ def test_확장_라우터는_app_에_붙는다(monkeypatch: pytest.MonkeyPatch):
 
 def test_프로필_기본값은_빈_환경변수만_채운다(monkeypatch: pytest.MonkeyPatch):
     """사람이 .env 에 넣은 값이 늘 이긴다. 현장 compose 는 SWP 주소를 빈 문자열로 넘긴다."""
-    monkeypatch.setenv("ROBO_CUSTOMER", "posco")
+    monkeypatch.setenv("ROBO_CUSTOMER", "example")
     monkeypatch.setenv("SWP_SSO_LOGIN_URL", "")                       # 비어 있음 → 채운다
     monkeypatch.setenv("SWP_SSO_VALID_CHECK_URL", "http://site/valid")  # 사람이 넣음 → 그대로
     monkeypatch.delenv("SWP_SSO_REDIRECT_URL", raising=False)           # 없음 → 채운다
     extensions.load_extensions(_App())
     import os
-    assert os.environ["SWP_SSO_LOGIN_URL"] == "http://swp.posco.net"
+    assert os.environ["SWP_SSO_LOGIN_URL"] == "https://sso.example.com"
     assert os.environ["SWP_SSO_VALID_CHECK_URL"] == "http://site/valid"
-    assert os.environ["SWP_SSO_REDIRECT_URL"].startswith("http://swpsso.posco.net/")
+    assert os.environ["SWP_SSO_REDIRECT_URL"].startswith("https://sso.example.com/")
 
 
 def test_기본_고객은_SWP_주소를_채우지_않는다(monkeypatch: pytest.MonkeyPatch):

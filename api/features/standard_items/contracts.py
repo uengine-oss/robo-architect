@@ -41,7 +41,7 @@ class StandardLookup:
 
     keyword: str
     items: tuple[StandardItem, ...]
-    source: str                              # 예: "posco-mcp:http://ace.posco.com:8029/mcp"
+    source: str                              # 예: "posco-mcp:http://mcp.example.com:8029/mcp"
     checked_at: str                          # ISO-8601 UTC
     error: str | None = None
 

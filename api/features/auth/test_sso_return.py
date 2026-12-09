@@ -1,6 +1,6 @@
 """SWP 콜백이 토큰 없이 · 검증 실패로 오면 EP 메인이 아니라 우리 화면으로 (2026-11-23 포스코 현장).
 
-전에는 `SWP_SSO_LOGIN_URL`(swp.posco.net = EP 메인)로 보냈다 — "로그인은 되는데 EP 메인이 뜬다".
+전에는 `SWP_SSO_LOGIN_URL`(portal.example.com = EP 메인)로 보냈다 — "로그인은 되는데 EP 메인이 뜬다".
 화면은 `?sso=` 를 보고 한 번 더 SSO 를 거쳐 온다(auth.store.js `shouldAutoSso`).
 """
 
