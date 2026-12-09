@@ -55,7 +55,7 @@ def test_표식이_이상하면_개발로_본다(monkeypatch):
 
 def test_세트가_있으면_안내를_안_보낸다(monkeypatch):
     monkeypatch.setattr(router.repository, "list_template_sets",
-                        lambda: [{"name": "template-poscodx", "fileCount": 40}])
+                        lambda: [{"name": "template-acme", "fileCount": 40}])
     import asyncio
     import inspect
 

@@ -13,7 +13,7 @@ import { useSessionStore } from '@/features/desktop-launcher/stores/session-stor
  * 플러그인 묶음을 **앱이 꺼내 준다.**
  *
  * 설치본 사용자 PC 에는 저장소가 없다. 그래서 `manifest.json` 의
- * `"main": "dist/plugin.js"` 를 구할 길이 없다 — 2026-11-12 에 포스코 웹 판에서
+ * `"main": "dist/plugin.js"` 를 구할 길이 없다 — 2026-11-12 에 웹 판에서
  * 그대로 밟았다(`Unable to load code: ENOENT … figma-plugin\dist\plugin.js`).
  * 굽는 쪽이 묶음을 싣고(`npm run build:figma` + extraResources), 여기서 부르면
  * 메인이 **앱 데이터**로 복사한 뒤 그 폴더를 연다(`main/figma-plugin.ts`).

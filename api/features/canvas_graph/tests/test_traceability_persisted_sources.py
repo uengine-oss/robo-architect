@@ -148,7 +148,7 @@ def test_응답_모양이_옛_경로와_같다(monkeypatch):
 def test_루틴_조회는_product_id_로_맞춘다():
     """`f.id`·`f.name` 으로 맞추면 이 그래프에서 전건 0이다 — METHOD 에 그 속성이 없다.
 
-    지금 analyzer 는 노드 정체성을 `product_id` 로 쓴다. `_id` 로 찾으면 포스코
+    지금 analyzer 는 노드 정체성을 `product_id` 로 쓴다. `_id` 로 찾으면 고객
     Ontological DB 가 내부 정수 id 로 해석해 한 건도 안 맞는다.
     """
     src = inspect.getsource(tr._routine_entry)

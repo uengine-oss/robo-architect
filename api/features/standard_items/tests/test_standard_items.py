@@ -1,6 +1,7 @@
-"""표준항목 공급원 · 맞추기 규칙 — 가짜 MCP 서버(로컬)로 잰다.
+"""표준항목 맞추기 규칙 — 가짜 공급원(메모리)으로 잰다.
 
-정확 일치 · 여럿 · 없음 · 상태 비사용 · 시간 초과 · 닿지 않음 · 꺼짐 · 저장 쿼리 · probe 스크립트.
+정확 일치 · 여럿 · 없음 · 상태 비사용 · 미확인 · 꺼짐 · 공급원 고르기 · 저장 쿼리.
+실제 공급원(고객 사내 표준 사전 — MCP 등)의 연결 · 시간 초과 · 끊김 시험은 고객 확장 저장소에 있다.
 """
 
 from __future__ import annotations
@@ -15,17 +16,10 @@ import pytest
 from api.features.standard_items import annotate as annotate_mod
 from api.features.standard_items.annotate import annotate_property_rows, get_standard_provider
 from api.features.standard_items.matching import is_active_status
-from api.features.standard_items.mcp_provider import McpDataDictionaryProvider
-from api.features.standard_items.tests.fake_mcp_server import free_port, start_in_thread
+from api.features.standard_items.contracts import StandardLookup, now_iso
+from api.features.standard_items.tests.fake_provider import SOURCE, FakeProvider, register_fake
 
 REPO = Path(__file__).resolve().parents[4]
-
-
-@pytest.fixture(scope="module")
-def fake_url():
-    server, url = start_in_thread()
-    yield url
-    server.should_exit = True
 
 
 @pytest.fixture(autouse=True)
@@ -42,8 +36,8 @@ def _run(coro):
     return asyncio.run(coro)
 
 
-def test_exact_single_match_attaches(fake_url):
-    p = McpDataDictionaryProvider(fake_url, timeout_s=5)
+def test_exact_single_match_attaches():
+    p = FakeProvider()
     [r] = _run(annotate_property_rows([_row("주문 번호", "orderNo")], p))
     assert r["standardMatch"] == "matched"
     assert r["standardId"] == "ORD_NO"
@@ -52,14 +46,14 @@ def test_exact_single_match_attaches(fake_url):
     assert r["standardDataLength"] == 12
     assert r["standardDecimalLength"] is None
     assert r["standardCodeItem"] == "N"
-    assert r["standardSource"] == f"posco-mcp:{fake_url}"
+    assert r["standardSource"] == SOURCE
     assert r["standardCheckedAt"]
     assert r["name"] == "orderNo"  # 원래 칸은 그대로
 
 
-def test_multiple_exact_suggests_first_and_keeps_both(fake_url):
+def test_multiple_exact_suggests_first_and_keeps_both():
     # 2026-11-30: 같은 이름 여럿이면 공급원 순서 1위를 추천(suggested) — 둘 다 후보로 남는다.
-    p = McpDataDictionaryProvider(fake_url, timeout_s=5)
+    p = FakeProvider()
     [r] = _run(annotate_property_rows([_row("고객명")], p))
     assert r["standardMatch"] == "suggested"
     assert r["standardId"] == "CUST_NM" and r["standardName"] == "고객명"
@@ -68,10 +62,10 @@ def test_multiple_exact_suggests_first_and_keeps_both(fake_url):
     assert r["displayName"] == "고객명" and r["name"] == "x"  # 이름은 안 바꾼다
 
 
-def test_similar_prefix_is_suggested_and_inactive_skipped(fake_url):
+def test_similar_prefix_is_suggested_and_inactive_skipped():
     import json
 
-    p = McpDataDictionaryProvider(fake_url, timeout_s=5)
+    p = FakeProvider()
     [r] = _run(annotate_property_rows([_row("주문일", "orderDate")], p))
     assert r["standardMatch"] == "suggested"
     assert r["standardId"] == "ORD_DT"          # 폐기된 주문일시는 고르지 않는다
@@ -83,24 +77,24 @@ def test_similar_prefix_is_suggested_and_inactive_skipped(fake_url):
     assert r["name"] == "orderDate"
 
 
-def test_prefix_beats_middle_containment(fake_url):
-    p = McpDataDictionaryProvider(fake_url, timeout_s=5)
+def test_prefix_beats_middle_containment():
+    p = FakeProvider()
     [r] = _run(annotate_property_rows([_row("고객번호")], p))
     assert r["standardMatch"] == "suggested"
     assert r["standardId"] == "CUST_NO_TP"
 
 
-def test_unrelated_is_not_suggested(fake_url):
-    p = McpDataDictionaryProvider(fake_url, timeout_s=5)
+def test_unrelated_is_not_suggested():
+    p = FakeProvider()
     [r] = _run(annotate_property_rows([_row("색상")], p))
     assert r["standardMatch"] == "candidates"
     assert r["standardId"] is None and r["standardScore"] is None
     assert "추천하지 않음" in r["standardNote"]
 
 
-def test_id_tail_widens_and_suggests_number(fake_url):
+def test_id_tail_widens_and_suggests_number():
     # 2026-11-30: `고객 ID` 는 사전에 없다 → `고객번호` · `고객` 으로 넓혀 묻고, ID 를 번호로 읽어 추천한다.
-    p = McpDataDictionaryProvider(fake_url, timeout_s=5)
+    p = FakeProvider()
     [r] = _run(annotate_property_rows([_row("고객 ID", "customerId")], p))
     assert r["standardMatch"] == "suggested"
     assert r["standardId"] == "CUST_NO"
@@ -109,15 +103,15 @@ def test_id_tail_widens_and_suggests_number(fake_url):
     assert r["name"] == "customerId" and r["displayName"] == "고객 ID"
 
 
-def test_longer_name_widens_to_head_words(fake_url):
-    p = McpDataDictionaryProvider(fake_url, timeout_s=5)
+def test_longer_name_widens_to_head_words():
+    p = FakeProvider()
     [r] = _run(annotate_property_rows([_row("총 주문 금액", "totalAmount")], p))
     assert r["standardMatch"] == "suggested" and r["standardId"] == "ORD_AMT"
     assert "‘주문금액’" in r["standardNote"]
 
 
-def test_not_found_stays_when_widening_finds_nothing(fake_url):
-    p = McpDataDictionaryProvider(fake_url, timeout_s=5)
+def test_not_found_stays_when_widening_finds_nothing():
+    p = FakeProvider()
     [r] = _run(annotate_property_rows([_row("없는 항목 ID")], p))
     assert r["standardMatch"] == "not_found"
 
@@ -132,11 +126,11 @@ def test_widen_forms_rules():
     assert len(widen_forms("가 나 다 라 마 바 ID")) <= 4
 
 
-def test_auto_confirm_picks_top_and_renames(fake_url, monkeypatch):
+def test_auto_confirm_picks_top_and_renames(monkeypatch):
     import json
 
     monkeypatch.setenv("ROBO_STANDARD_AUTO_CONFIRM", "1")
-    p = McpDataDictionaryProvider(fake_url, timeout_s=5)
+    p = FakeProvider()
     rows = [_row("주문 번호", "orderNo"), _row("주문일", "orderDate"), _row("고객 ID", "customerId"),
             _row("없는항목", "nothing"), _row("색상", "color")]
     out = _run(annotate_property_rows(rows, p))
@@ -158,9 +152,9 @@ def test_auto_confirm_picks_top_and_renames(fake_url, monkeypatch):
     assert by["color"]["standardMatch"] == "candidates" and by["color"]["displayName"] == "색상"
 
 
-def test_auto_confirm_one_standard_per_element(fake_url, monkeypatch):
+def test_auto_confirm_one_standard_per_element(monkeypatch):
     monkeypatch.setenv("ROBO_STANDARD_AUTO_CONFIRM", "1")
-    p = McpDataDictionaryProvider(fake_url, timeout_s=5)
+    p = FakeProvider()
     a = {**_row("고객명", "customerName")}
     b = {**_row("고객 명", "custName")}            # 같은 요소 · 같은 표준(CUST_NM)이 될 것
     c = {**_row("고객명", "customerName"), "parentId": "A2"}   # 다른 요소는 따로
@@ -223,11 +217,11 @@ def test_standard_java_type_precision_mapping(monkeypatch):
     assert retyped_for("String", "NUMBER") is None
 
 
-def test_auto_confirm_retypes_and_keeps_prev_type(fake_url, monkeypatch):
+def test_auto_confirm_retypes_and_keeps_prev_type(monkeypatch):
     import json
 
     monkeypatch.setenv("ROBO_STANDARD_AUTO_CONFIRM", "1")
-    p = McpDataDictionaryProvider(fake_url, timeout_s=5)
+    p = FakeProvider()
     rows = [{**_row("주문금액", "orderAmount"), "type": "Integer"}, {**_row("주문번호", "orderNo"), "type": "Long"},
             {**_row("주문일", "orderDate"), "type": "OrderDate"}]
     out = _run(annotate_property_rows(rows, p))
@@ -293,49 +287,39 @@ def test_name_similarity_scale():
     assert name_similarity("", "주문번호") == 0.0
 
 
-def test_not_found(fake_url):
-    p = McpDataDictionaryProvider(fake_url, timeout_s=5)
+def test_not_found():
+    p = FakeProvider()
     [r] = _run(annotate_property_rows([_row("없는항목")], p))
     assert r["standardMatch"] == "not_found"
     assert r["standardId"] is None and r["standardCandidates"] == []
 
 
-def test_similar_only_is_candidate_not_match(fake_url):
+def test_similar_only_is_candidate_not_match():
     # '주문번호' 로 물었을 때 함께 오는 '주문번호구분' 은 붙지 않는다 — 여기서는 '주문' 이라는 이름이 없다.
-    p = McpDataDictionaryProvider(fake_url, timeout_s=5)
+    p = FakeProvider()
     lk = _run(p.search("주문번호"))
     assert [i.standard_korean_name for i in lk.items] == ["주문번호", "주문번호구분"]
 
 
-def test_inactive_status_is_not_attached(fake_url):
-    p = McpDataDictionaryProvider(fake_url, timeout_s=5)
+def test_inactive_status_is_not_attached():
+    p = FakeProvider()
     [r] = _run(annotate_property_rows([_row("폐기항목")], p))
     assert r["standardMatch"] == "candidates"
     assert r["standardId"] is None
     assert "사용 중이 아님" in r["standardNote"]
 
 
-def test_timeout_is_unverified_and_fast(fake_url):
-    p = McpDataDictionaryProvider(fake_url, timeout_s=0.5)
-    import time
+class _Failing:
+    source = "fail:memory"
 
-    t0 = time.monotonic()
-    [r] = _run(annotate_property_rows([_row("느림")], p))
-    assert time.monotonic() - t0 < 2.5
+    async def search(self, keyword):
+        return StandardLookup(keyword, (), self.source, now_iso(), "시간 초과")
+
+
+def test_provider_error_is_unverified():
+    [r] = _run(annotate_property_rows([_row("주문번호")], _Failing()))
     assert r["standardMatch"] == "unverified"
     assert r["standardNote"].startswith("표준 미확인")
-
-
-def test_unreachable_is_unverified_then_backs_off():
-    import time
-
-    p = McpDataDictionaryProvider(f"http://127.0.0.1:{free_port()}/mcp", timeout_s=1)
-    [r] = _run(annotate_property_rows([_row("주문번호")], p))
-    assert r["standardMatch"] == "unverified"
-    t0 = time.monotonic()
-    [r2] = _run(annotate_property_rows([_row("고객명")], p))
-    assert time.monotonic() - t0 < 0.2  # 직전 실패 — 다시 붙지 않는다
-    assert "직전 연결 실패" in r2["standardNote"]
 
 
 def test_disabled_when_env_empty(monkeypatch):
@@ -346,11 +330,36 @@ def test_disabled_when_env_empty(monkeypatch):
     assert out == rows and "standardMatch" not in out[0]
 
 
-def test_enabled_from_env(monkeypatch, fake_url):
-    monkeypatch.setenv("ROBO_STANDARD_MCP_URL", fake_url)
-    monkeypatch.setattr(annotate_mod, "_provider", None)
+def test_enabled_from_env(monkeypatch):
+    register_fake(monkeypatch)
     [r] = _run(annotate_property_rows([_row("주문번호")]))
     assert r["standardMatch"] == "matched"
+
+
+def test_url_without_registered_provider_is_off(monkeypatch):
+    # 공급원 코드는 고객 확장에 있다 — 주소만 있고 꽂힌 공급원이 없으면 꺼진 것과 같다(로그로 알린다)
+    from api.extensions import registry
+    monkeypatch.setattr(registry(), "standard_item_providers", {})
+    monkeypatch.setenv("ROBO_STANDARD_MCP_URL", "http://dict.example/mcp")
+    monkeypatch.setattr(annotate_mod, "_provider", None)
+    assert get_standard_provider() is None
+
+
+def test_provider_chosen_by_name_when_several(monkeypatch):
+    from api.extensions import registry
+
+    class _Other(FakeProvider):
+        @property
+        def source(self):
+            return "other:memory"
+
+    monkeypatch.setattr(registry(), "standard_item_providers", {"fake": FakeProvider, "other": _Other})
+    monkeypatch.setenv("ROBO_STANDARD_MCP_URL", "fake://memory")
+    monkeypatch.setattr(annotate_mod, "_provider", None)
+    monkeypatch.delenv("ROBO_STANDARD_PROVIDER", raising=False)
+    assert get_standard_provider() is None          # 여럿인데 고르지 않음
+    monkeypatch.setenv("ROBO_STANDARD_PROVIDER", "other")
+    assert get_standard_provider().source == "other:memory"
 
 
 def test_active_status_list_overridable(monkeypatch):

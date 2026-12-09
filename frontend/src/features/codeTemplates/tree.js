@@ -43,7 +43,7 @@ export function buildTree(files) {
 }
 
 /**
- * 자식이 하나뿐인 디렉터리들을 한 줄로 합친다 — `src/main/java/com/poscodx/…`
+ * 자식이 하나뿐인 디렉터리들을 한 줄로 합친다 — `src/main/java/com/example/…`
  * 를 한 칸씩 펼치게 두면 트리가 화면을 다 먹는다. IDE 의 "compact folders" 다.
  */
 export function collapseChains(nodes) {

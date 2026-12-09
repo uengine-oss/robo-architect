@@ -14,21 +14,13 @@ from fastapi.testclient import TestClient
 from api.features.standard_items import annotate as annotate_mod
 from api.features.standard_items import router as router_mod
 from api.features.standard_items.embedded import annotate_embedded, find_embedded, keep_std_keys
-from api.features.standard_items.tests.fake_mcp_server import start_in_thread
-
-
-@pytest.fixture(scope="module")
-def fake_url():
-    server, url = start_in_thread()
-    yield url
-    server.should_exit = True
+from api.features.standard_items.tests.fake_provider import register_fake
 
 
 @pytest.fixture
-def provider_on(monkeypatch, fake_url):
-    monkeypatch.setenv("ROBO_STANDARD_MCP_URL", fake_url)
+def provider_on(monkeypatch):
+    register_fake(monkeypatch)
     monkeypatch.setenv("ROBO_STANDARD_AUTO_CONFIRM", "1")
-    monkeypatch.setattr(annotate_mod, "_provider", None)
 
 
 def test_annotate_embedded_confirms_enum_and_vo_fields(provider_on):

@@ -1,4 +1,4 @@
-# Architect API — **서버 배포(posco-web) 용.** 설치본의 번들 python.exe 를 대신한다.
+# Architect API — **서버 배포(웹 판) 용.** 설치본의 번들 python.exe 를 대신한다.
 #
 # 설치본은 Electron 이 `python -m uvicorn api.main:app` 을 **사용자 PC 에서** 띄웠다.
 # 사내 PC·VDI 에서는 가상화가 안 돼 그 구조가 닿지 못했다(2026-11-09 이슈 6).

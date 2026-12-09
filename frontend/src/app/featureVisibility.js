@@ -49,8 +49,8 @@ export const CONSTITUTION_VISIBLE = customer.features.constitution !== false
 /**
  * Figma 연동을 내보이나 — **서버 `.env`**(`ROBO_FIGMA_ENABLED`)가 정한다(2026-11-24).
  *
- * 위 둘(빌드 때 고객 확장)과 달리 런타임 값이다. 같은 포스코 이미지라도 사내 서버에 https 가 생기면
- * 다시 켤 수 있어야 해서다. 포스코 확장은 서버 기본값을 꺼 둔다 — 사내 서버가 http 라 Figma 앱이
+ * 위 둘(빌드 때 고객 확장)과 달리 런타임 값이다. 같은 고객 이미지라도 사내 서버에 https 가 생기면
+ * 다시 켤 수 있어야 해서다. 고객 확장은 서버 기본값을 꺼 둔다 — 사내 서버가 http 라 Figma 앱이
  * 플러그인 연결을 막는다. 꺼지면 Figma 진입점(레일 단추 · 연동 창 · 생성 방식의 Figma 선택지 ·
  * 인스펙터의 Figma 단추 · 요구사항 가져오기의 Figma 탭)을 모두 숨기고, 화면 생성은 HTML 와이어프레임만 쓴다.
  *
@@ -63,7 +63,7 @@ export const FIGMA_VISIBLE = computed(() => figmaFlag.value === true)
 export const FIGMA_OFF = computed(() => figmaFlag.value === false)
 
 /**
- * 표준항목(데이터 사전) — 서버에 공급원(ROBO_STANDARD_MCP_URL)이 있을 때만 참(포스코망, 2026-11-30).
+ * 표준항목(데이터 사전) — 서버에 공급원(ROBO_STANDARD_MCP_URL)이 있을 때만 참(고객 사내망, 2026-11-30).
  * 속성 표의 표준 배지 · 검색 팝업을 이걸로 보이고 숨긴다. 모르는 동안 · 옛 판(404)은 **숨긴다** —
  * 안 정한 기능은 언급도 안 한다.
  */

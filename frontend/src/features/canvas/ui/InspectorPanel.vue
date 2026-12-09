@@ -443,7 +443,7 @@ async function onDesignSave(data) {
     // when figmaNodeId is missing or binding is inactive. The frontend's
     // n.data.figmaNodeId is sometimes stale (canvas store cached pre-sync),
     // so a client-side gate would skip valid pushes.
-    // Figma 가 꺼진 서버(포스코)는 저장만 — Figma 경로는 404 로 막혀 있다
+    // Figma 가 꺼진 서버(고객 서버)는 저장만 — Figma 경로는 404 로 막혀 있다
     if (FIGMA_OFF.value) {
       figmaPushStatus.value = 'saved'
       figmaPushMessage.value = '저장했습니다.'
@@ -3804,7 +3804,7 @@ function updateVoFieldValue(fieldName, value) {
                 </svg>
                 <span v-else class="ui-preview-panel__btn-loading">...</span>
               </button>
-              <!-- 컴포넌트 라이브러리(.fig)로 디자인(sceneGraph) 만들기 — Figma 계열. Figma 가 꺼진 서버(포스코)는
+              <!-- 컴포넌트 라이브러리(.fig)로 디자인(sceneGraph) 만들기 — Figma 계열. Figma 가 꺼진 서버(고객 서버)는
                    HTML 와이어프레임만 쓰므로 숨긴다(2026-11-24 현장 점검). -->
               <button
                 v-if="FIGMA_VISIBLE"

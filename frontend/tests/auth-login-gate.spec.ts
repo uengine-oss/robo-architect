@@ -16,7 +16,7 @@ test.use({ storageState: { cookies: [], origins: [] } })
  */
 
 const PROVIDER = {
-  provider: 'swp',
+  provider: 'corp_sso', sso: { name: 'corp_sso', label: '사내 SSO' },
   enterprise: true,
   callbackAllowlist: [],
   embeddings: {},
@@ -50,7 +50,7 @@ test.describe('로그인 게이트', () => {
     const card = page.locator('.login__card')
     await expect(card, '로그인 화면이 떠야 한다').toBeVisible({ timeout: 30_000 })
     await expect(card).toContainText('로그인이 필요합니다')
-    await expect(page.getByRole('button', { name: 'SWP 로 로그인' })).toBeVisible()
+    await expect(page.getByRole('button', { name: '사내 SSO 로 로그인' })).toBeVisible()
     // 개발용 칸은 서버가 켜져 있다고 답할 때만 뜬다.
     await expect(card).toContainText('개발용 로그인')
     await expect(card, '사내 배포본 경고가 함께 보여야 한다').toContainText('꺼져 있어야 합니다')

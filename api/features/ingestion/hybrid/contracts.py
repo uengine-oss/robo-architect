@@ -190,7 +190,7 @@ class RuleDTO(BaseModel):
     source_function_id: Optional[str] = None
     source_rule_id: Optional[str] = None
     source_container: Optional[str] = None
-    # posco-web 이 쓰던 이름 — 값은 source_function_id 와 같다(루틴의 product_id).
+    # 웹 판 이 쓰던 이름 — 값은 source_function_id 와 같다(루틴의 product_id).
     # 이미 만든 설계의 Rule 노드가 이 속성으로 남아 있어 읽기 호환으로 둔다.
     source_module: Optional[str] = None
     # Analyzer is a mutable, single-active-workspace graph.  Persist the

@@ -27,7 +27,7 @@ const kindLabel = computed(() =>
   props.run.kind === 'manual-retry' ? '전체 다시 시도' : '전체 동기화'
 )
 
-// 한국 시간으로 고정한다(2026-11-20 포스코 현장: 이 이력만 9시간 늦게 — UTC 로 보였다).
+// 한국 시간으로 고정한다(2026-11-20 고객 현장: 이 이력만 9시간 늦게 — UTC 로 보였다).
 // 서버 값은 UTC 다. 끝에 시간대 표시가 없는 값이 와도 UTC 로 읽는다.
 const KST = new Intl.DateTimeFormat('sv-SE', {
   timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit',

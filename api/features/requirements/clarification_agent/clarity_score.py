@@ -227,7 +227,7 @@ def compute_clarity_scores_for_scope(
         return base
     coverage = get_coverage(scope_type, scope_id)
     # 이 범위에 자기 스캔이 없으면 **바깥 범위의 스캔**을 쓴다(Feature → Epic → 프로젝트).
-    # 2026-11-20 포스코 현장: "전체 명확화" 뒤 에픽을 열면 그 스캔이 프로젝트에만 저장돼
+    # 2026-11-20 고객 현장: "전체 명확화" 뒤 에픽을 열면 그 스캔이 프로젝트에만 저장돼
     # 에픽 화면이 "스캔 안 함"으로 보였다. 바깥 범위 스캔은 그 안의 요구사항을 다 훑은 결과다.
     for parent_type, parent_id in parent_scopes:
         if coverage is not None:

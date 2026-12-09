@@ -37,7 +37,7 @@ def _analyzer_query(query: str, params: dict | None = None) -> list[dict]:
 
     읽는 계약은 지금 analyzer 의 product graph 다(robo-data-analyzer
     `graph/product_graph.py`): 노드 정체성은 **`product_id`**, 소유는
-    `_owner='analyzer'`. ⚠ `_id` 로 찾지 않는다 — 포스코 현장 Ontological DB 는
+    `_owner='analyzer'`. ⚠ `_id` 로 찾지 않는다 — 고객 현장 Ontological DB 는
     `_id` 를 내부 정수 id 로 해석한다.
     """
     sess = analyzer_session()
@@ -226,7 +226,7 @@ def _routine_entry(routine_id: str, cache: dict[str, dict | None]) -> dict | Non
     # **키는 노드의 `product_id` 다** (analyzer `graph/product_graph.py` ·
     # `product_writer.py` 가 `MERGE (node:{label} {product_id: …})` 로 쓴다).
     # `f.id`·`f.function_id` 는 생산자에 없다. 예전 키였던 `_id` 로는 찾지 않는다 —
-    # 2026-09-21 analyzer 가 `product_id` 로 바꿨고, 포스코 현장 Ontological DB 는
+    # 2026-09-21 analyzer 가 `product_id` 로 바꿨고, 고객 현장 Ontological DB 는
     # `_id` 를 내부 정수 id 로 해석해 한 건도 안 맞는다. 설계 shadow 의
     # `source_function_id`(옛 이름 `source_module`)가 그 값이다.
     rows = _analyzer_query("""

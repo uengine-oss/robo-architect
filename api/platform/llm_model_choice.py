@@ -1,6 +1,6 @@
 """사용자가 고른 생성 모델 — 요청마다 `X-LLM-Model` 헤더로 온다(환경설정 모달).
 
-posco-web 은 사내 P-GPT(OpenAI 호환) 하나로 나간다. 그 게이트웨이의 `/models` 목록 가운데
+웹 판 은 사내 AI 게이트웨이(OpenAI 호환) 하나로 나간다. 그 게이트웨이의 `/models` 목록 가운데
 **사람마다 자기 모델을 고른다**(2026-11-16 결정 — 서버 전체 하나가 아니다).
 
     브라우저 ─ X-LLM-Model: gpt-4o ─► LlmModelChoiceMiddleware
@@ -75,7 +75,7 @@ def _allow_patterns() -> list[str]:
     """`ROBO_LLM_MODELS_ALLOW` — 쉼표로 나눈 이름 · `*` 와일드카드(예: `gpt-4.1*,gpt-4o`).
 
     비면 게이트웨이가 주는 생성 모델 전부. 망마다 쓰는 모델이 달라 코드가 아니라 `.env` 로 정한다
-    (2026-11-20 포스코 현장: "모델 목록도 전부가 아니라 일부만").
+    (2026-11-20 고객 현장: "모델 목록도 전부가 아니라 일부만").
     """
     raw = os.getenv("ROBO_LLM_MODELS_ALLOW") or ""
     return [p.strip() for p in raw.split(",") if p.strip()]

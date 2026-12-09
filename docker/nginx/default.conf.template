@@ -1,4 +1,4 @@
-# Robo Architect — 서버 배포(posco-web) nginx.
+# Robo Architect — 서버 배포(웹 판) nginx.
 #
 # 설치본의 `app://` 핸들러(desktop/src/main/index.ts)가 하던 일 둘을 맡는다.
 #   1. SPA 와 Analyzer 리모트(`/analyzer/`)를 정적으로 낸다

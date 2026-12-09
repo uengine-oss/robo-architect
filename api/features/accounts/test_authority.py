@@ -182,7 +182,9 @@ def test_central_api_with_restricted_runtime(database, monkeypatch):
 
     monkeypatch.delenv("ROBO_AUTHORITY_URL", raising=False)
     monkeypatch.setenv("AUTH_JWT_SECRET", "isolated-test-secret-which-is-not-a-production-credential")
-    monkeypatch.setenv("AUTH_PROVIDER", "swp")
+    from api.extensions import registry
+    monkeypatch.setitem(registry().auth_providers, "test_sso", object)  # 중앙 서버 기동 조건만 — SSO 흐름은 안 부른다
+    monkeypatch.setenv("AUTH_PROVIDER", "test_sso")
     monkeypatch.setenv("ROBO_AUTHORITY_SERVER", "1")
     monkeypatch.setenv("AUTH_ENFORCE", "0")
     monkeypatch.setenv("AUTH_DEV_LOGIN_ENABLED", "true")

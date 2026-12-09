@@ -536,7 +536,7 @@ def _property_selector_names(change: dict[str, Any], batch: list[dict[str, Any]]
     화면이 같은 저장에서 이름도 바꾸면 rename 초안의 targetName 은 **새 이름**이고,
     update 초안의 targetName 도 새 이름이다. 그래프에는 아직 옛 이름이 있으므로
     옛 이름(`updates.oldName` · 같은 targetId 의 rename 초안 oldName)을 먼저 본다.
-    (2026-11-20 포스코 현장: 수동 수정인데 "자동 보정할 수 없습니다")
+    (2026-11-20 고객 현장: 수동 수정인데 "자동 보정할 수 없습니다")
     """
     names: list[str] = []
     upd = change.get("updates") if isinstance(change.get("updates"), dict) else {}
@@ -1791,7 +1791,7 @@ def apply_confirmed_changes_atomic(approved_changes: list[dict[str, Any]]) -> tu
 
                 # 위에서 Property 대상을 이름으로 찾아 targetId 를 바꿨으면 **바뀐 값**으로 본다.
                 # 예전에는 지역 변수(자리 표시 id `prop-noid-*`)로 다시 확인해 "없음 → 건너뜀"이 되어,
-                # 찾아 놓고도 저장되지 않았다(응답 200 · appliedChanges 0 — 2026-11-20 포스코 현장).
+                # 찾아 놓고도 저장되지 않았다(응답 200 · appliedChanges 0 — 2026-11-20 고객 현장).
                 target_id = str(change.get("targetId") or "").strip()
                 # oldName 은 대상을 찾는 데만 쓴다(위) — 노드에 쓰는 값이 아니다.
                 if action == "update" and isinstance(change.get("updates"), dict):

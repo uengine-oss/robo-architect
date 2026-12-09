@@ -2,8 +2,8 @@
 
 ```
 GET      /api/auth/provider          현재 provider와 설정 상태 (진단)
-GET      /api/auth/sso/init          SWP 로그인 URL 발급
-GET|POST /api/auth/sso/valid         SWP 콜백 — ssoToken 검증 + 세션 발급
+GET      /api/auth/sso/init          SSO 로그인 URL 발급(공급자는 고객 확장 — sso.py)
+GET|POST /api/auth/sso/valid         SSO 콜백 — ssoToken 검증 + 세션 발급
 POST     /api/auth/dev-login         사내망 밖 개발용 우회 (기본 꺼짐)
 GET      /api/auth/me                내 세션 상태
 ```
@@ -24,14 +24,14 @@ from pydantic import BaseModel
 from api.features.accounts import store as accounts
 from api.features.auth.config import (
     AuthProvider,
-    SwpSettings,
     auth_provider,
+    auth_provider_name,
     callback_allowlist,
     is_allowed_callback,
 )
 from api.features.auth.dev_login import DevLoginSettings, is_loopback
 from api.features.auth.dev_login import describe as describe_dev_login
-from api.features.auth.swp import build_redirect_url, validate_sso_token
+from api.features.auth.sso import SsoProvider, get_sso_provider
 from api.features.auth.tokens import (
     TokenError,
     issue_token,
@@ -86,26 +86,22 @@ async def exchange_figma_pair(body: FigmaExchangeRequest) -> dict:
     return {"token": token, "projectGraph": graph}
 
 
-def _require_swp() -> SwpSettings:
-    if auth_provider() is not AuthProvider.SWP:
+def _require_sso() -> SsoProvider:
+    provider = get_sso_provider(auth_provider_name()) if auth_provider() is AuthProvider.SSO else None
+    if provider is None:
         raise HTTPException(
             status_code=404,
-            detail="SWP SSO 가 활성화돼 있지 않습니다. AUTH_PROVIDER=swp 로 설정하세요.",
+            detail="SSO 가 활성화돼 있지 않습니다. AUTH_PROVIDER 를 고객 확장이 등록한 SSO 이름으로 설정하세요.",
         )
-    settings = SwpSettings.from_env()
-    missing = [name for name, value in (
-        ("SWP_SSO_REDIRECT_URL", settings.redirect_url),
-        ("SWP_SSO_VALID_CHECK_URL", settings.valid_check_url),
-        ("SWP_SSO_LOGIN_URL", settings.login_url),
-    ) if not value]
+    missing = provider.missing_settings()
     if missing:
         # 주소 기본값은 코어에 없다 — 고객 확장(ROBO_CUSTOMER)의 프로필이나 .env 가 준다.
         raise HTTPException(
             status_code=503,
-            detail="SWP SSO 주소가 비었습니다: " + ", ".join(missing)
+            detail=f"{provider.label} SSO 설정이 비었습니다: " + ", ".join(missing)
             + " — ROBO_CUSTOMER 확장 프로필이나 .env 로 지정하세요.",
         )
-    return settings
+    return provider
 
 
 @router.get("/provider")
@@ -118,7 +114,8 @@ async def get_provider() -> dict:
     provider = auth_provider()
     enforced = auth_enforced()
     payload: dict = {
-        "provider": provider.value,
+        # SSO 면 공급자 이름(예: 고객 확장이 등록한 이름) — 끔이면 none
+        "provider": auth_provider_name() if provider is AuthProvider.SSO else AuthProvider.NONE.value,
         "enterprise": provider is not AuthProvider.NONE,
         "callbackAllowlist": callback_allowlist(),
         "embeddings": describe_embeddings(),
@@ -140,32 +137,22 @@ async def get_provider() -> dict:
         "bindConnection": binding_enabled(),
     }
 
-    if provider is AuthProvider.SWP:
-        settings = SwpSettings.from_env()
-        payload["swp"] = {
-            "redirectUrl": settings.redirect_url,
-            "validCheckUrl": settings.valid_check_url,
-            "loginUrl": settings.login_url,
-            "fieldIndexes": {
-                "id": settings.idx_id,
-                "empno": settings.idx_empno,
-                "displayName": settings.idx_display_name,
-                "mail": settings.idx_mail,
-                "dept": settings.idx_dept,
-            },
-            "emailFallbackDomain": settings.email_fallback_domain,
-        }
+    if provider is AuthProvider.SSO:
+        sso = get_sso_provider(auth_provider_name())
+        if sso is not None:
+            # 화면은 이 값이 있으면 「<label> 로 로그인」 버튼을 보인다
+            payload["sso"] = {"name": sso.name, "label": sso.label, **sso.describe()}
     return payload
 
 
 @router.get("/sso/init")
 async def sso_init(request: Request, callbackUrl: str = Query(..., min_length=1)) -> dict:
-    """SWP 로그인 페이지 URL 을 발급한다.
+    """SSO 로그인 페이지 URL 을 발급한다.
 
-    `callbackUrl` 은 허용 목록으로 검증한다. 검증 없이 그대로 실으면 SWP 를
+    `callbackUrl` 은 허용 목록으로 검증한다. 검증 없이 그대로 실으면 SSO 공급자를
     경유한 Open Redirect 가 된다.
     """
-    settings = _require_swp()
+    provider = _require_sso()
 
     if not is_allowed_callback(callbackUrl):
         SmartLogger.log(
@@ -176,51 +163,50 @@ async def sso_init(request: Request, callbackUrl: str = Query(..., min_length=1)
         )
         raise HTTPException(status_code=400, detail="허용되지 않은 callbackUrl 입니다.")
 
-    return {"redirectUrl": build_redirect_url(settings, callbackUrl)}
+    return {"redirectUrl": provider.build_redirect_url(callbackUrl)}
 
 
 async def _handle_valid(request: Request, sso_token: str | None) -> RedirectResponse | HTMLResponse:
-    settings = _require_swp()
+    provider = _require_sso()
 
     # 토큰이 없거나 검증에 실패하면 **우리 화면**으로 되돌린다 (2026-11-23).
-    # 전에는 기준 구현대로 SWP 로그인 홈(`SWP_SSO_LOGIN_URL` = portal.example.com, EP 메인)으로 보냈다 —
-    # 포스코 현장: "로그인은 되는데 SWP 가 EP 메인을 돌려준다"(MSAEZ 는 MSAEZ 화면이 뜬다).
-    # 화면은 `?sso=` 를 보고 한 번 더 SSO 를 시도한다 — SWP 세션이 이제 있으므로 대개 바로 돌아온다.
+    # 전에는 공급자 로그인 홈(포털 메인)으로 보냈다 — 현장: "로그인은 되는데 포털 메인이 뜬다".
+    # 화면은 `?sso=` 를 보고 한 번 더 SSO 를 시도한다 — 공급자 세션이 이제 있으므로 대개 바로 돌아온다.
     if not sso_token:
         SmartLogger.log(
             "WARN",
-            "SWP SSO callback without ssoToken.",
+            "SSO callback without ssoToken.",
             category="auth.sso.missing_token",
-            # 값은 남기지 않는다 — SWP 가 무엇을 어떤 이름으로 보냈는지만(현장 원인 확인용).
+            # 값은 남기지 않는다 — 공급자가 무엇을 어떤 이름으로 보냈는지만(현장 원인 확인용).
             params={**http_context(request), **await _callback_shape(request)},
         )
         return RedirectResponse("/?sso=missing", status_code=302)
 
-    user, raw = await validate_sso_token(settings, sso_token)
+    user, raw = await provider.validate(sso_token)
 
     if user is None:
         SmartLogger.log(
             "WARN",
-            "SWP SSO validation failed.",
+            "SSO validation failed.",
             category="auth.sso.invalid",
             # 원문은 사용자 정보를 포함하므로 길이만 남긴다. 필드 순서 확인이
-            # 필요하면 SWP_SSO_LOG_RAW 로 한시적으로 켠다.
+            # 필요하면 공급자의 원문 로그 설정으로 한시적으로 켠다.
             params={**http_context(request), "raw_length": len(raw or "")},
         )
         return RedirectResponse("/?sso=invalid", status_code=302)
 
     SmartLogger.log(
         "INFO",
-        "SWP SSO validated.",
+        "SSO validated.",
         category="auth.sso.validated",
-        params={**http_context(request), "empno": user.empno, "username": user.username},
+        params={**http_context(request), "empno": user.get("empno"), "username": user.get("username")},
     )
 
-    return sso_landing(_sign_in(request, user.to_dict(), source="swp"))
+    return sso_landing(_sign_in(request, user, source=provider.name))
 
 
 async def _callback_shape(request: Request) -> dict:
-    """SWP 콜백에 무엇이 왔는지 — **이름만**(값 없음). 토큰이 다른 이름으로 오는지 현장에서 보려고."""
+    """SSO 콜백에 무엇이 왔는지 — **이름만**(값 없음). 토큰이 다른 이름으로 오는지 현장에서 보려고."""
     form_keys: list[str] = []
     if request.method == "POST":
         try:
@@ -239,9 +225,9 @@ SSO_STASH_KEY = "robo.auth.sso"
 
 
 def sso_landing(payload: dict) -> HTMLResponse:
-    """SWP 콜백의 응답 — 세션 결과를 화면(SPA)에 넘기고 `/` 로 간다.
+    """SSO 콜백의 응답 — 세션 결과를 화면(SPA)에 넘기고 `/` 로 간다.
 
-    이 주소는 **브라우저가 SWP 에서 이동해 오는 곳**이다(fetch 가 아니다). JSON 을
+    이 주소는 **브라우저가 SSO 공급자에서 이동해 오는 곳**이다(fetch 가 아니다). JSON 을
     그대로 돌려주면 그 JSON 이 화면에 날것으로 뜨고 거기서 멈춘다 — 2026-11-13 현장.
 
     결과는 같은 탭의 `sessionStorage` 에 한 번 놓고, SPA 가 부팅 때 꺼내 지운다
@@ -265,7 +251,7 @@ async def sso_valid_get(request: Request, ssoToken: str | None = Query(default=N
 
 @router.post("/sso/valid")
 async def sso_valid_post(request: Request, ssoToken: str | None = Form(default=None)):
-    # SWP EP 는 보통 form POST 로 되돌려보내지만 환경에 따라 GET 으로 오는
+    # 공급자는 보통 form POST 로 되돌려보내지만 환경에 따라 GET 으로 오는
     # 사례가 있어 양쪽을 모두 받는다 (기준 구현과 동일).
     return await _handle_valid(request, ssoToken)
 
@@ -327,7 +313,7 @@ async def dev_login(
 ) -> dict:
     """사내망 밖에서 쓰는 우회 로그인.
 
-    SWP 는 사내망에서만 응답하므로, 밖에서는 이 길이 없으면 아무것도 확인할 수
+    사내 SSO 는 사내망에서만 응답하므로, 밖에서는 이 길이 없으면 아무것도 확인할 수
     없다. 기본은 꺼져 있고 루프백만 허용한다.
     """
     settings = DevLoginSettings.from_env()

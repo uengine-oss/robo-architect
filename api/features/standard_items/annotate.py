@@ -30,20 +30,47 @@ from api.features.standard_items.matching import (
 from api.platform.observability.smart_logger import SmartLogger
 
 _provider: StandardItemProvider | None = None
-_provider_key: str | None = None
+_provider_key: tuple[str, str] | None = None
+_warned_missing: str | None = None
+
+
+def _provider_name(providers: dict) -> str:
+    """`ROBO_STANDARD_PROVIDER` 가 고른 공급원. 비면 등록된 것이 하나일 때 그것."""
+    name = (os.getenv("ROBO_STANDARD_PROVIDER") or "").strip()
+    if name:
+        return name
+    return next(iter(providers)) if len(providers) == 1 else ""
 
 
 def get_standard_provider() -> StandardItemProvider | None:
-    """`.env` 로 켜고 끈다. 지금 공급원은 POSCO MCP 하나 — 그룹사망 공급원은 여기에 더한다."""
-    global _provider, _provider_key
+    """`.env` 로 켜고 끈다 — `ROBO_STANDARD_MCP_URL`(공급원 주소)이 비면 꺼짐.
+
+    공급원 코드는 코어에 없다. 고객 확장이 `registry.standard_item_providers[<이름>] = <주소를 받아
+    공급원을 만드는 함수>` 로 꽂는다. 여럿이면 `ROBO_STANDARD_PROVIDER` 로 고른다.
+    """
+    global _provider, _provider_key, _warned_missing
     url = (os.getenv("ROBO_STANDARD_MCP_URL") or "").strip()
     if not url:
         return None
-    if _provider is None or _provider_key != url:
-        from api.features.standard_items.mcp_provider import McpDataDictionaryProvider
+    from api.extensions import registry
 
-        _provider = McpDataDictionaryProvider(url)
-        _provider_key = url
+    providers = registry().standard_item_providers
+    name = _provider_name(providers)
+    factory = providers.get(name)
+    if factory is None:
+        # 주소는 있는데 꽂힌 공급원이 없다 — 조용히 꺼지면 "표준항목이 왜 안 붙나" 를 못 찾는다.
+        if _warned_missing != url:
+            SmartLogger.log(
+                "WARN",
+                "Standard items URL is set but no provider is registered.",
+                category="standard_items.provider_missing",
+                params={"requested": name, "registered": sorted(providers)},
+            )
+            _warned_missing = url
+        return None
+    if _provider is None or _provider_key != (name, url):
+        _provider = factory(url)
+        _provider_key = (name, url)
     return _provider
 
 

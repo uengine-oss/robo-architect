@@ -12,7 +12,7 @@
 
 "사용 중" 판정은 `is_active_status` **한 곳**에서만 한다. 목록은 상수로 두고, 이미지를 다시 굽지
 않고 고칠 수 있게 `.env` 의 `ROBO_STANDARD_ACTIVE_STATUSES`(쉼표 구분)로 덮어쓸 수 있다
-(포스코망 MCP 의 값은 `A` — 2026-11-27 probe).
+(사내망 MCP 의 값은 `A` — 2026-11-27 probe).
 """
 
 from __future__ import annotations

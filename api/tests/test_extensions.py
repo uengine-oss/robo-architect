@@ -72,20 +72,34 @@ def test_확장_라우터는_app_에_붙는다(monkeypatch: pytest.MonkeyPatch):
 
 
 def test_프로필_기본값은_빈_환경변수만_채운다(monkeypatch: pytest.MonkeyPatch):
-    """사람이 .env 에 넣은 값이 늘 이긴다. 현장 compose 는 SWP 주소를 빈 문자열로 넘긴다."""
+    """사람이 .env 에 넣은 값이 늘 이긴다. 현장 compose 는 SSO 주소를 빈 문자열로 넘긴다."""
     monkeypatch.setenv("ROBO_CUSTOMER", "example")
-    monkeypatch.setenv("SWP_SSO_LOGIN_URL", "")                       # 비어 있음 → 채운다
-    monkeypatch.setenv("SWP_SSO_VALID_CHECK_URL", "http://site/valid")  # 사람이 넣음 → 그대로
-    monkeypatch.delenv("SWP_SSO_REDIRECT_URL", raising=False)           # 없음 → 채운다
+    monkeypatch.setenv("EXAMPLE_SSO_LOGIN_URL", "")                   # 비어 있음 → 채운다
+    monkeypatch.setenv("ROBO_FIGMA_ENABLED", "true")                  # 사람이 넣음 → 그대로
     extensions.load_extensions(_App())
     import os
-    assert os.environ["SWP_SSO_LOGIN_URL"] == "https://sso.example.com"
-    assert os.environ["SWP_SSO_VALID_CHECK_URL"] == "http://site/valid"
-    assert os.environ["SWP_SSO_REDIRECT_URL"].startswith("https://sso.example.com/")
+    assert os.environ["EXAMPLE_SSO_LOGIN_URL"] == "https://sso.example.com/login"
+    assert os.environ["ROBO_FIGMA_ENABLED"] == "true"
 
 
-def test_기본_고객은_SWP_주소를_채우지_않는다(monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.delenv("SWP_SSO_LOGIN_URL", raising=False)
+def test_기본_고객은_SSO_주소를_채우지_않는다(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.delenv("EXAMPLE_SSO_LOGIN_URL", raising=False)
     extensions.load_extensions(_App())
     import os
-    assert "SWP_SSO_LOGIN_URL" not in os.environ
+    assert "EXAMPLE_SSO_LOGIN_URL" not in os.environ
+
+
+def test_견본_확장은_SSO_와_표준항목_자리를_채운다(monkeypatch: pytest.MonkeyPatch):
+    import asyncio
+    from api.features.auth.config import AuthProvider, auth_provider
+    from api.features.auth.sso import get_sso_provider
+
+    monkeypatch.setenv("ROBO_CUSTOMER", "example")
+    monkeypatch.setenv("EXAMPLE_SSO_LOGIN_URL", "https://sso.example.com/login")
+    extensions.load_extensions(_App())
+    monkeypatch.setenv("AUTH_PROVIDER", "example_sso")
+    assert auth_provider() is AuthProvider.SSO
+    p = get_sso_provider("example_sso")
+    assert p.missing_settings() == [] and p.build_redirect_url("http://x/cb").endswith("http%3A%2F%2Fx%2Fcb")
+    assert asyncio.run(p.validate("t"))[0] is None
+    assert "example" in extensions.registry().standard_item_providers

@@ -6,7 +6,7 @@
 ```
 ① 브랜치는 저장소마다 하나(main). 고객·판은 브랜치가 아니라 **빌드 입력**이다.
 ② 고객 차이는 세 곳에만 — 확장 코드(extensions/<고객>/) · 프로필(설정값) · 고객 데이터.
-   코어에 `if posco` 를 쓰지 않는다. 코어는 이 등록부의 자리만 읽는다.
+   코어에 `if <고객>` 을 쓰지 않는다. 코어는 이 등록부의 자리만 읽는다.
 ```
 
 ## 어떻게 붙나
@@ -18,7 +18,7 @@
 
 ## 왜 고객 이름을 잘못 주면 멈추나
 
-`ROBO_CUSTOMER=posco` 인데 폴더가 없으면 **기본 동작으로 조용히 뜬다** — 화면은 멀쩡하고
+`ROBO_CUSTOMER=<고객>` 인데 폴더가 없으면 **기본 동작으로 조용히 뜬다** — 화면은 멀쩡하고
 SSO·파일 이름·표준항목만 빠진 판이 현장에 나간다. 그래서 없는 고객은 기동에서 막는다.
 """
 
@@ -58,7 +58,7 @@ class Registry:
     아무 일도 일어나지 않는다(P5 에서 코어가 하나씩 읽기 시작한다).
     """
 
-    # 인증 공급자 이름 → 만드는 함수. 예: posco 의 SWP SSO. (P5: auth 가 읽는다)
+    # 인증 공급자 이름 → 만드는 함수(인자 없음, `SsoProvider` 를 낸다). `AUTH_PROVIDER` 가 이 이름을 고른다.
     auth_providers: dict[str, Callable[..., Any]] = field(default_factory=dict)
     # LLM 공급자 덮어쓰기(게이트웨이·기본 모델). (P5: platform/llm 이 읽는다)
     llm_overrides: dict[str, Any] = field(default_factory=dict)
@@ -71,7 +71,7 @@ class Registry:
     # 고객 전용 API — 등록하면 **여기서 바로** app 에 붙인다.
     routers: list[Any] = field(default_factory=list)
     # 프로필 기본값 — 환경변수가 **비었거나 없을 때만** 채운다(사람이 .env 에 넣은 값이 늘 이긴다).
-    # 예: 포스코 SWP SSO 주소. 코어 코드에 고객 주소를 박지 않기 위한 자리다. (load_extensions 가 적용)
+    # 예: 고객 사내 SSO 주소. 코어 코드에 고객 주소를 박지 않기 위한 자리다. (load_extensions 가 적용)
     env_defaults: dict[str, str] = field(default_factory=dict)
 
 

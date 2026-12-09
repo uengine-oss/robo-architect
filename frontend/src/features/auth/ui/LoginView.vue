@@ -25,21 +25,25 @@ function pick(account) {
   loginId.value = account.loginId
   password.value = ''
 }
-const ssoAvailable = computed(() => (auth.provider || {}).provider === 'swp')
+/** 서버가 알려 준 SSO 공급자(고객 확장이 꽂는다) — 없으면 SSO 버튼이 없다 */
+const sso = computed(() => (auth.provider || {}).sso || null)
+const ssoAvailable = computed(() => !!sso.value)
+/** 버튼 · 안내 문구의 이름 — 공급자가 준 label(예: 사내 SSO 이름) */
+const ssoLabel = computed(() => (sso.value && sso.value.label) || 'SSO')
 
-/** SWP 세션을 확인하러 다녀오는 중 — 버튼 대신 안내만 보인다 */
+/** SSO 세션을 확인하러 다녀오는 중 — 버튼 대신 안내만 보인다 */
 const autoSso = ref(false)
 
 const SSO_RETURN_TEXT = {
-  missing: 'SWP 로그인 결과를 받지 못했습니다.',
-  invalid: 'SWP 로그인 확인에 실패했습니다.',
+  missing: '로그인 결과를 받지 못했습니다.',
+  invalid: '로그인 확인에 실패했습니다.',
 }
 
 onMounted(async () => {
   const reason = auth.takeSsoReturnReason()
   await auth.loadProvider()
   if (devLogin.value.loginId) loginId.value = devLogin.value.loginId
-  // SWP 세션이 있으면 버튼을 누르지 않아도 들어간다(새 탭 · 콜백이 토큰 없이 돌아온 경우 포함)
+  // SSO 세션이 있으면 버튼을 누르지 않아도 들어간다(새 탭 · 콜백이 토큰 없이 돌아온 경우 포함)
   if (auth.shouldAutoSso()) {
     autoSso.value = true
     try {
@@ -50,7 +54,7 @@ onMounted(async () => {
     autoSso.value = false
   }
   if (reason && !error.value) {
-    error.value = (SSO_RETURN_TEXT[reason] || 'SWP 로그인을 마치지 못했습니다.') + ' 다시 시도해 주세요.'
+    error.value = `${ssoLabel.value} ` + (SSO_RETURN_TEXT[reason] || '로그인을 마치지 못했습니다.') + ' 다시 시도해 주세요.'
   }
 })
 
@@ -113,9 +117,9 @@ async function submitSso() {
         <h1 class="login__title">로그인이 필요합니다</h1>
         <p class="login__desc">사내 인증으로 들어갑니다.</p>
 
-        <p v-if="autoSso" class="login__note">SWP 로그인을 확인하고 있습니다…</p>
+        <p v-if="autoSso" class="login__note">{{ ssoLabel }} 로그인을 확인하고 있습니다…</p>
         <button v-else-if="ssoAvailable" class="login__primary" :disabled="busy" @click="submitSso">
-          SWP 로 로그인
+          {{ ssoLabel }} 로 로그인
         </button>
         <p v-else class="login__note">
           SSO 가 설정돼 있지 않습니다 (<code>AUTH_PROVIDER</code>).

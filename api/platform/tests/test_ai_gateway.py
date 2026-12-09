@@ -1,8 +1,8 @@
-"""P-GPT 설정 묶음 — 여섯 갈래가 어디를 보는가.
+"""사내 게이트웨이 설정 묶음 — 여섯 갈래가 어디를 보는가.
 
 여기서 재는 것은 "함수가 dict 를 돌려주나"가 아니라 **두 가지 조용한 실패**다.
 
-    1  이미 OPENAI_BASE_URL 이 있는 배포에서 P-GPT 를 켰는데 아무 일도 안 난다
+    1  이미 OPENAI_BASE_URL 이 있는 배포에서 사내 게이트웨이 를 켰는데 아무 일도 안 난다
     2  채팅만 게이트웨이로 옮기고 임베딩을 잊어, 런타임에 404 로 깨진다
 
 둘 다 오류가 안 나는 부류라 검사가 없으면 못 잡는다.
@@ -41,7 +41,7 @@ def test_꺼져_있으면_아무것도_안_바꾼다():
 
 def test_게이트웨이가_기존_OPENAI_BASE_URL_을_덮는다(monkeypatch):
     """**이 검사가 이 파일의 이유다.** 반대로 두면, OPENAI_BASE_URL 이 이미 있는
-    배포에서 P-GPT 를 켜도 아무 일이 안 일어나면서 켜진 것처럼 보인다."""
+    배포에서 사내 게이트웨이 를 켜도 아무 일이 안 일어나면서 켜진 것처럼 보인다."""
     monkeypatch.setenv("OPENAI_BASE_URL", "https://api.openai.com/v1")
     monkeypatch.setenv("PGPT_BASE_URL", GATEWAY)
 
@@ -118,8 +118,8 @@ def test_채팅이_게이트웨이인데_임베딩이_비면_위험으로_표시
 
 
 def test_임베딩_모델도_묶음에서_고를_수_있다(monkeypatch):
-    monkeypatch.setenv("PGPT_EMBEDDING_MODEL", "posco-embed-v1")
-    assert emb.embedding_model() == "posco-embed-v1"
+    monkeypatch.setenv("PGPT_EMBEDDING_MODEL", "corp-embed-v1")
+    assert emb.embedding_model() == "corp-embed-v1"
 
 
 def test_막힌_갈래가_이제_없다(monkeypatch):
@@ -171,9 +171,9 @@ def test_여섯_갈래가_전부_보고된다(monkeypatch):
 
 def test_채팅_모델을_묶음에서_고른다(monkeypatch):
     monkeypatch.setenv("PGPT_BASE_URL", GATEWAY)
-    monkeypatch.setenv("PGPT_CHAT_MODEL", "posco-gpt-4o")
-    assert gw.chat_model() == "posco-gpt-4o"
-    assert gw.describe()["chatModel"] == "posco-gpt-4o"
+    monkeypatch.setenv("PGPT_CHAT_MODEL", "corp-chat-4o")
+    assert gw.chat_model() == "corp-chat-4o"
+    assert gw.describe()["chatModel"] == "corp-chat-4o"
 
 
 def test_게이트웨이_주소가_실제_클라이언트까지_간다(monkeypatch):
@@ -181,14 +181,14 @@ def test_게이트웨이_주소가_실제_클라이언트까지_간다(monkeypat
     `ChatOpenAI` 가 어디를 보는지 잰다."""
     monkeypatch.setenv("PGPT_BASE_URL", GATEWAY)
     monkeypatch.setenv("PGPT_API_KEY", "pgpt-key")
-    monkeypatch.setenv("PGPT_CHAT_MODEL", "posco-gpt-4o")
+    monkeypatch.setenv("PGPT_CHAT_MODEL", "corp-chat-4o")
     monkeypatch.setenv("OPENAI_BASE_URL", "https://api.openai.com/v1")
 
     from api.platform.llm import get_llm
 
     llm = get_llm()
     assert str(llm.openai_api_base).rstrip("/") == GATEWAY.rstrip("/")
-    assert llm.model_name == "posco-gpt-4o"
+    assert llm.model_name == "corp-chat-4o"
 
 
 def test_호출_시점_인자가_설정보다_세다(monkeypatch):
@@ -204,7 +204,7 @@ def test_호출_시점_인자가_설정보다_세다(monkeypatch):
 
 
 def test_pdf2bpmn_주소가_없으면_이_배포에_없는_갈래다(monkeypatch):
-    """포스코 웹 판은 11-11 에 compose 에서 pdf2bpmn 을 뺐다. 그런데도 화면은
+    """웹 판은 11-11 에 compose 에서 pdf2bpmn 을 뺐다. 그런데도 화면은
     "이 PC 안 컨테이너가 돈다" 고 적었다(11-18). 주소가 없으면 shipped=False 로 감춘다."""
     monkeypatch.delenv("PDF2BPMN_FACADE_URL", raising=False)
     paths = {p["id"]: p for p in gw.describe()["paths"]}

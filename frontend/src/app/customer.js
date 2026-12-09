@@ -3,7 +3,7 @@
  *
  * 빌드가 `VITE_CUSTOMER` 로 `@customer` 를 `extensions/<고객>/frontend/index.js` 에 잇는다
  * (기본은 `extensions/_default`). 코어 코드는 고객 이름으로 분기하지 않고 **이 값만** 본다 —
- * `if (customer === 'posco')` 가 코어에 생기는 순간 고객 차이가 다시 브랜치처럼 퍼진다.
+ * `if (customer === '<고객>')` 가 코어에 생기는 순간 고객 차이가 다시 브랜치처럼 퍼진다.
  *
  * 확장은 바꿀 것만 적는다. 안 적은 칸은 아래 기본값(= 지금 main 동작)이다.
  */
@@ -22,7 +22,7 @@ const DEFAULTS = Object.freeze({
     proposals: true,
     // 헌장(Constitution) 진입점 — Proposals 를 따라간다(헌장을 읽는 것이 Proposal 뿐).
     constitution: null,
-    // 템플릿 탭(템플릿 기반 코드 생성, ENT-GEN-001) — 포스코 전용 기능(2026-12-01 사용자). 기본 판에서는 숨긴다.
+    // 템플릿 탭(템플릿 기반 코드 생성, ENT-GEN-001) — 고객 전용 기능(2026-12-01 사용자). 기본 판에서는 숨긴다.
     templates: false,
   },
   legacy: {

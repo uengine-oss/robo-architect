@@ -26,7 +26,7 @@ def test_default_routes_to_openai(monkeypatch):
 
 
 def test_gateway_without_dedicated_key_is_flagged(monkeypatch):
-    """P-GPT 처럼 임베딩 미지원 게이트웨이로 Chat 을 돌리면 임베딩이 따라간다."""
+    """사내 게이트웨이처럼 임베딩 미지원 게이트웨이로 Chat 을 돌리면 임베딩이 따라간다."""
     monkeypatch.setenv("OPENAI_BASE_URL", "http://gateway.example.com/v1")
     state = emb.describe()
 

@@ -13,7 +13,7 @@ import LlmModelSection from '@/features/llmModels/ui/LlmModelSection.vue'
 
 const auth = useAuthStore()
 
-// 서버 판(posco-web)은 web 이미지를 VITE_DISABLE_CLAUDE_TERMINAL=1 로 굽는다 — 로컬 Claude Code·speckit 이
+// 서버 판(웹 판)은 web 이미지를 VITE_DISABLE_CLAUDE_TERMINAL=1 로 굽는다 — 로컬 Claude Code·speckit 이
 // 없으므로 "Claude IDE" 생성 엔진도 고를 수 없다(고르면 설치 안내로 빠진다). 메뉴째 숨긴다.
 const claudeIdeAvailable = import.meta.env.VITE_DISABLE_CLAUDE_TERMINAL !== '1'
 
@@ -67,7 +67,7 @@ const languageInput = computed({
 })
 
 // 고르는 칸은 <select> 다. 예전 <datalist> 는 칸에 든 값(ko-KR)으로 목록을 **걸러서**
-// "ko-KR · 한국어 (ko-KR)" 만 보여 줬다 — 둘 다 한국어처럼 보였다(2026-11-20 포스코 현장).
+// "ko-KR · 한국어 (ko-KR)" 만 보여 줬다 — 둘 다 한국어처럼 보였다(2026-11-20 고객 현장).
 // 목록에 없는 BCP-47 태그(FR-011)는 "직접 입력" 으로 받는다.
 const LANGUAGE_PRESETS = [
   { value: 'ko-KR', label: '한국어 (ko-KR)' },
@@ -273,7 +273,7 @@ function reloadAfterClear() {
             </div>
           </div>
 
-          <!-- 생성 모델 — 사용자마다 (P-GPT /models) -->
+          <!-- 생성 모델 — 사용자마다 (게이트웨이 /models) -->
           <LlmModelSection v-if="auth.authenticated" />
 
           <!-- Generation Output Language Setting (feature 031) -->
@@ -343,7 +343,7 @@ function reloadAfterClear() {
             </div>
           </div>
 
-          <!-- 요구사항 생성 엔진 (034 US5) — 서버 판(posco-web)에는 로컬 Claude 가 없어 숨긴다 -->
+          <!-- 요구사항 생성 엔진 (034 US5) — 서버 판(웹 판)에는 로컬 Claude 가 없어 숨긴다 -->
           <div v-if="claudeIdeAvailable" class="settings-section">
             <div class="settings-section__header">
               <h3 class="settings-section__title">요구사항 생성 엔진</h3>

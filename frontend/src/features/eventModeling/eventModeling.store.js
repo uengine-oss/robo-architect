@@ -220,7 +220,7 @@ export const useEventModelingStore = defineStore('eventModeling', () => {
 
     // UI id → Set(chainId) — **그 화면이 일으키는(첫 명령 앞의) 프로세스만**.
     // 체인 단계에는 결과를 보여 주는 조회 화면(ReadModel → UI)도 들어 있다. 그것까지 이으면
-    // 조회 여정 하나가 그 목록을 갱신하는 모든 명령 체인을 끌고 들어왔다(2026-11-20 포스코 현장:
+    // 조회 여정 하나가 그 목록을 갱신하는 모든 명령 체인을 끌고 들어왔다(2026-11-20 고객 현장:
     // "프로세스 하나를 눌러도 필터링이 제대로 안 됨" — 조회 여정에 명령 5 · UI 8).
     const uiToChains = new Map()
     const chainById = new Map()

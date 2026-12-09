@@ -19,7 +19,7 @@ import { test, expect } from '@playwright/test'
 test.use({ storageState: { cookies: [], origins: [] } })
 
 const PROVIDER = {
-  provider: 'swp', enterprise: true, callbackAllowlist: [], embeddings: {},
+  provider: 'corp_sso', sso: { name: 'corp_sso', label: '사내 SSO' }, enterprise: true, callbackAllowlist: [], embeddings: {},
   devLogin: { enabled: false }, approvalRequired: true, jwtSecretConfigured: true,
   sessionTtlSeconds: 28800, enforce: false, bindConnection: true,
 }
