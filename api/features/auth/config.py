@@ -72,7 +72,7 @@ class SwpSettings:
     def from_env(cls) -> "SwpSettings":
         return cls(
             # 'redir_url=' 로 끝나야 하며 뒤에 우리 콜백 URL 을 append 한다.
-            # 주소 기본값은 코어에 두지 않는다 — 고객 확장(extensions/posco/backend 의 env_defaults)이나
+            # 주소 기본값은 코어에 두지 않는다 — 고객 확장(extensions/<고객>/backend 의 env_defaults)이나
             # .env 가 준다. 비어 있으면 SWP 로그인이 시작되지 않는다(router 가 알린다).
             redirect_url=env_str("SWP_SSO_REDIRECT_URL", default="") or "",
             # ssoToken 유효성 검증 (Cookie: SWP-H-SESSION-ID). 성공 시 사용자정보 CSV.

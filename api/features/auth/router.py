@@ -183,7 +183,7 @@ async def _handle_valid(request: Request, sso_token: str | None) -> RedirectResp
     settings = _require_swp()
 
     # 토큰이 없거나 검증에 실패하면 **우리 화면**으로 되돌린다 (2026-11-23).
-    # 전에는 기준 구현대로 SWP 로그인 홈(`SWP_SSO_LOGIN_URL` = swp.posco.net, EP 메인)으로 보냈다 —
+    # 전에는 기준 구현대로 SWP 로그인 홈(`SWP_SSO_LOGIN_URL` = portal.example.com, EP 메인)으로 보냈다 —
     # 포스코 현장: "로그인은 되는데 SWP 가 EP 메인을 돌려준다"(MSAEZ 는 MSAEZ 화면이 뜬다).
     # 화면은 `?sso=` 를 보고 한 번 더 SSO 를 시도한다 — SWP 세션이 이제 있으므로 대개 바로 돌아온다.
     if not sso_token:
