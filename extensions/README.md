@@ -123,8 +123,93 @@ extensions/
 
 ---
 
-## 5. 실행 중 불러오기 (작업 중)
+## 5. 실행 중 불러오기 — 환경 값 + 서버 폴더(2026-12-09)
 
-목표: 이미지에는 고객 코드를 넣지 않고(공통 이미지), **컨테이너를 띄울 때 환경 값이 가리키는 확장 묶음 폴더**에서
-백엔드 · 화면 확장을 읽는다. 인터넷이 막힌 망에서도 되도록 확장 묶음은 이미지와 같은 길(Release 묶음 → 서버 폴더)로 옮긴다.
-이 절은 구현이 끝나면 정확한 경로 · 환경 값으로 바꿔 적는다.
+이미지에는 고객 코드를 넣지 않고(공통 이미지 · `CUSTOMER=default` 로 굽는다), **컨테이너가 뜰 때** 환경 값이
+가리키는 확장 묶음 폴더에서 백엔드 · 화면 확장을 읽는다. 인터넷이 필요 없다 — 묶음은 이미지와 같은 길
+(Release 자산 → curl 또는 파일로 옮김 → 서버 폴더)로 간다. 빌드 때 넣는 길(§2-1 · §3)은 데스크톱 판 · 개발용으로 남는다.
+
+### 5-1. 환경 값
+
+| 값 | 받는 컨테이너 | 뜻 |
+|---|---|---|
+| `ROBO_CUSTOMER` | web · architect-api · authority | 고를 고객. 비우거나 `default` 면 확장 없음 |
+| `ROBO_EXT_DIR` | 같음 | 컨테이너 안 묶음 폴더(compose 는 `/opt/robo-ext` · 서버 폴더를 읽기 전용으로 붙인다) |
+
+고객을 골랐는데 `<ROBO_EXT_DIR>/<고객>` 이 없으면 **세 컨테이너 모두 뜨지 않는다** — 기본판으로 조용히 뜨면
+SSO · 파일 이름 규칙 · 표준항목이 빠진 화면이 나가므로.
+
+### 5-2. 묶음 모양
+
+```
+<ROBO_EXT_DIR>/
+  manifest.json             {customer, revision, built_at, core_compat}
+  <고객>/__init__.py
+  <고객>/backend/__init__.py  register(app, registry) — §1-4 계약 그대로
+  <고객>/backend/*.py
+  <고객>/frontend/index.js    export default { …§2-2 칸… , elements: [...] }
+  <고객>/frontend/…           index.js 가 상대 주소로 부르는 파일(웹 컴포넌트 등)
+```
+
+백엔드 확장은 **코어 이미지에 이미 있는 파이썬 꾸러미만** 쓸 수 있다(묶음에 꾸러미를 넣지 않는다).
+화면 확장은 빌드를 거치지 않는 **순수 ES 모듈**이다(bare import 금지 — 같은 묶음 안 상대 주소만).
+
+### 5-3. 백엔드 — `api/extensions.py`
+
+1. `_module_for` 가 `ROBO_EXT_DIR` 이 있으면 `<dir>/<고객>/backend/__init__.py` 를 찾는다.
+2. 있으면 `extensions` 패키지의 `__path__` **앞에** 그 폴더를 넣는다(`_mount_external`) — import 이름은
+   `extensions.<고객>.backend` 그대로라 확장 안의 상대 import · 등록부 계약이 바뀌지 않는다.
+   이미지 안에 같은 고객이 있어도 묶음 쪽이 이긴다(`_forget_other_copies`).
+3. 가리켰는데 없으면 이미지 안 것으로 바꾸지 않고 `ExtensionError` 로 멈춘다.
+4. 읽은 결과는 `extension_info()` — 로그 `[extensions] customer=… source=dir revision=…` ·
+   architect-api `/api/health` · authority `/healthz` 의 `extension` 칸. 현장에서 어느 확장 판이 붙었는지 여기서 본다.
+
+시험: `api/tests/test_extensions.py` 의 `ROBO_EXT_DIR` 다섯 건.
+
+### 5-4. 화면 — 앱보다 먼저
+
+```
+web 컨테이너 시작
+  docker/nginx/16-robo-ext.envsh      ROBO_CUSTOMER · ROBO_EXT_DIR 확인
+     ├ 고객 없음  → /robo-runtime.json = {"customer":"default"}
+     ├ 고객 있음  → /usr/share/nginx/html/ext → <ROBO_EXT_DIR>/<고객>/frontend (심볼릭 링크)
+     │              /robo-runtime.json = {"customer","extension":"/ext/index.js","revision"}
+     └ 폴더 없음  → 컨테이너가 멈춘다
+  default.conf.template               /robo-runtime.json(no-store) · /ext/(no-cache · 링크 따라감)
+
+브라우저
+  src/main.js            bootCustomer() 를 기다린 **뒤에** import('./appMain.js')
+  app/customerBoot.js    loadRuntimeExtension() → applyRuntimeExtension() → sealCustomer()
+  app/customerCore.js    /robo-runtime.json 읽기 · import('/ext/index.js?v=<revision>') · 합치기(기본값 ← 빌드 때 ← 실행 중)
+  app/customer.js        합친 값을 `customer` 에 채우고 얼린다 — 코어 화면은 여전히 이것만 읽는다
+```
+
+- 앱 모듈을 **동적으로** 불러오는 까닭: `featureVisibility.js` · `TemplatePanel.vue` 처럼 import 되는 순간
+  `customer` 를 읽는 모듈이 있다. 확장을 합치기 전에 그것들이 읽히면 기본값으로 굳는다.
+- `/robo-runtime.json` 이 없으면(데스크톱 · `vite dev` · 옛 web 이미지) 빌드 때 값만 쓴다.
+- 고객이 있는데 `/ext/index.js` 를 못 읽으면 앱을 띄우지 않고 이유를 보인다(`showBootError`).
+
+### 5-5. 화면 조각(웹 컴포넌트) — `app/ExtSlot.vue`
+
+확장의 `elements: [{ slot, tag, module }]` 가운데 그 자리 이름의 것을 끼운다. `module` 은 확장 `index.js` 기준
+상대 주소이고, 그 모듈이 `customElements.define(tag, …)` 한다. 조각에는 `node.robo = { customer, slot }` 이 들어간다.
+못 읽으면 그 자리만 비우고 경고를 남긴다(앱은 계속).
+
+| 자리 | 파일 |
+|---|---|
+| `login.footer` | `features/auth/ui/LoginView.vue` 로그인 카드 아래 |
+| `settings.section` | `app/layout/SettingsPanel.vue` 모델 절 아래 |
+
+견본: `extensions/example/frontend/elements/login-note.js`. 자리를 늘릴 때는 코어에 `<ExtSlot name="…">` 만 더한다.
+
+### 5-6. 서버에 묶음을 놓는 길(고객 배포 저장소 — private)
+
+고객 배포 저장소의 `make-ext-bundle.sh` 가 커밋된 `extensions/<고객>` 으로 `robo-ext.tar.gz`(+ `.sha256`)를 만들어
+Release 에 이미지 묶음과 같이 올린다. 서버의 `update.sh` 가 받아 대조하고 `./ext` 로 바꿔 넣는다(옛 것 `ext.prev`).
+인터넷이 막힌 서버는 `fetch-release.sh` 로 받은 파일을 옮겨 `OFFLINE=1 bash update.sh …`.
+분할 배치에서는 **두 서버 모두**에 둔다 — AP(web · architect-api) · DB(authority).
+
+### 5-7. 남은 것
+
+- 템플릿 묶음(`templates/`)은 아직 이미지 안에 있다 — `template_sets` 자리를 코어가 읽게 한 뒤 묶음으로 옮긴다.
+- `llm_overrides` · `deliverable_policies` 자리는 읽는 곳이 없다(§1-3).
