@@ -16,6 +16,7 @@ Claude Code를 통해 **실제 구현까지 이어주는** 도구입니다.
 
 ## 목차
 
+0. [코어와 고객 확장 — 어디서 나뉘고 어떻게 불러오나](#0-코어와-고객-확장--어디서-나뉘고-어떻게-불러오나)
 1. [무엇을 하는 제품인가](#1-무엇을-하는-제품인가)
 2. [시스템 안에서의 위치](#2-시스템-안에서의-위치)
 3. [3단 구성](#3-3단-구성)
@@ -34,6 +35,70 @@ Claude Code를 통해 **실제 구현까지 이어주는** 도구입니다.
 16. [빌드와 패키징](#16-빌드와-패키징)
 17. [테스트](#17-테스트)
 18. [문제 해결](#18-문제-해결)
+
+---
+
+## 0. 코어와 고객 확장 — 어디서 나뉘고 어떻게 불러오나
+
+코어(이 저장소)는 **고객을 모른다.** 고객마다 다른 것(사내 SSO · 표준항목 연동 · 감출 메뉴 · 산출물 이름 규칙 ·
+화면 조각)은 **고객 확장**에만 있고, 코어는 정해진 **자리** 세 곳으로만 받는다.
+코어에 `if <고객>` 분기를 쓰지 않고, 고객마다 브랜치를 만들지 않는다.
+
+```
+ 코어 이미지 (모든 고객 공통)                          고객 확장 묶음  <고객>/
+ ┌──────────────────────────────────────┐            ┌──────────────────────────────┐
+ │ web     화면 ── customer 값 · 조각 자리 │ ◀── /ext/ ─│ frontend/index.js   값 · 조각  │
+ │ architect-api ── 백엔드 등록부          │ ◀──────────│ backend/__init__.py           │
+ │ authority     ── 백엔드 등록부          │ ◀──────────│   register(app, registry)     │
+ └──────────────────────────────────────┘            └──────────────────────────────┘
+   고르는 것은 환경값뿐: ROBO_CUSTOMER=<고객>  ·  ROBO_EXT_DIR=<묶음 폴더>
+```
+
+> 아래 표 가운데 **`ROBO_EXT_DIR` · "실행 중" · 화면 조각(`ExtSlot`) · SSO 와 표준항목을 등록부로 받는 것**은 PR #10 부터다.
+> 지금 이 가지는 고객 폴더를 **굽기 때** 이미지에 넣고, 사내 SSO · 표준항목 연동 코드가 아직 코어 안에 있다 — 0-5 참고.
+
+### 0-1. 백엔드 — 기동할 때 등록부를 채운다
+
+| | 내용 |
+|---|---|
+| 언제 | architect-api 기동(`api/main.py` → `load_extensions(app)`) · authority 기동(`api/authority.py`) — 요청마다가 아니라 **한 번** |
+| 어디서 | `ROBO_EXT_DIR/<고객>/backend` → 없으면 이미지 안 `extensions/<고객>/backend` |
+| 무엇을 | `register(app, registry)` 가 자리를 채운다 — `auth_providers`(사내 SSO 버튼 · 토큰 확인) · `standard_item_providers`(표준항목 조회) · `env_defaults`(비어 있는 환경값만 채움) · `routers`(고객 전용 API) |
+| 못 찾으면 | 기동을 **멈춘다** — 고객을 골랐는데 기본판으로 조용히 뜨지 않게 |
+| 확인 | `/api/health` · authority `/healthz` 의 `extension` 칸(고객 · 어디서 읽었나 · 묶음 판) |
+
+### 0-2. 화면 — 앱을 띄우기 전에 값을 합친다
+
+| | 내용 |
+|---|---|
+| 빌드 때 | `VITE_CUSTOMER=<고객>` → vite 별칭 `@customer` → `frontend/src/app/customer.js` 가 기본값과 합침(데스크톱 판 · 개발) |
+| 실행 중 | web 컨테이너가 뜰 때 `/robo-runtime.json` 을 쓰고 묶음의 `frontend/` 를 `/ext/` 로 냄 → 브라우저는 `main.js` 에서 `/ext/index.js` 를 **앱보다 먼저** import 해 합침 · 못 읽으면 이유를 보이고 안 뜸 |
+| 값 칸 | `shell.hiddenTabs` · `features.*` · `legacy.hiddenFeatures` · `deliverables.*`(형식 · 파일 이름 틀) · `ai.gatewayName` · `templates.*` · `brand` |
+| 화면 조각 | `elements: [{slot, tag, module}]` → 코어의 `<ExtSlot name="…">` 자리에 **웹 컴포넌트**로 끼움(로그인 카드 아래 · 설정) |
+
+코어 화면은 이 값(`customer`)만 읽는다. 고객 이름을 보지 않는다.
+
+### 0-3. 분석기 화면 — 다른 저장소를 실행 중에 붙인다(Module Federation)
+
+레거시 분석 화면은 `robo-analyzer/robo-data-frontend` 가 따로 빌드해 `/analyzer/assets/remoteEntry.js` 로 내고,
+코어 화면이 `import('robo-analyzer-frontend/remote-app')` 로 불러 `mount` 한다. 고객 값(감출 기능 등)은 mount 인자로 넘긴다.
+
+### 0-4. 나머지 서비스 — 고객 코드가 없다
+
+그래프 DB · Bolt 게이트웨이 · 분석기 · 카탈로그 · 패브릭 · 파서 · AI 게이트웨이 · 와이어프레임은 **고객 코드를 담지 않는다.**
+고객 차이는 배포의 compose 환경값과 마운트 파일(LLM 설정 yaml 등)로만 들어간다. 고객 확장을 읽는 것은 web · architect-api · authority 셋뿐이다.
+
+### 0-5. 지금 이 가지 · 다음 판
+
+| | 지금 이 가지 | PR #10(`feat/ext-providers`) 합친 뒤 |
+|---|---|---|
+| 고객 코드 위치 | 이 저장소 `extensions/<고객>/` | private 저장소 `robo-ext-<고객>` |
+| 넣는 때 | **굽기 때**(`CUSTOMER` 빌드 인자) | **띄울 때**(서버 폴더 + 환경값 · 0-1 · 0-2 의 "실행 중") |
+| 이미지 | 고객마다 굽는다 | 공통 이미지 하나 |
+| 확장만 바꿀 때 | 다시 굽는다 | 묶음만 바꿔 다시 띄운다(인터넷 불필요 — Release 묶음을 파일로 옮겨도 됨) |
+
+#10 은 고객 현장이 private 배포 저장소로 옮긴 직후 합친다(지금 합치면 현장이 받아 쓰는 배포 파일이 이 저장소에서 빠진다).
+자리별 정확한 파일 · 줄 · 계약은 `extensions/README.md`.
 
 ---
 
