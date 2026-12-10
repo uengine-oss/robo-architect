@@ -14,8 +14,21 @@ REPO="${TEMPLATE_REPO:-https://github.com/msa-ez/template-poscodx}"
 # 이 값은 2026-10-13 납품본 이미지에 실제로 들어 있던 커밋이다.
 TEMPLATE_REF="${TEMPLATE_REF:-339a555401f0326e7c5955c0d3a5e984a1874a0b}"
 
+# 템플릿 저장소는 **private** 이다(2026-12-10). 받는 길은 둘:
+#   ① 이 PC 의 git 자격(gh auth setup-git 등)이 msa-ez 에 닿으면 그대로
+#   ② TEMPLATE_TOKEN(또는 GH_TOKEN) — msa-ez/template-poscodx 를 읽을 수 있는 토큰. 화면에 띄우지 않는다.
+TOKEN="${TEMPLATE_TOKEN:-${GH_TOKEN:-}}"
+git_fetch() {
+    if [ -n "$TOKEN" ]; then
+        git -C "$DEST" -c http.extraHeader="Authorization: Basic $(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')" "$@"
+    else
+        git -C "$DEST" "$@"
+    fi
+}
+
 fetch_at_ref() {
-    git -C "$DEST" fetch --depth 1 origin "$TEMPLATE_REF"
+    git_fetch fetch --depth 1 origin "$TEMPLATE_REF" || {
+        echo "템플릿을 못 받았다 — private 저장소라 자격이 필요하다(TEMPLATE_TOKEN 또는 git 자격)" >&2; exit 1; }
     git -C "$DEST" checkout --quiet --detach FETCH_HEAD
 }
 
