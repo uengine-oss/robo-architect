@@ -47,7 +47,13 @@ def set_selected_model(model: str | None):
 
 
 def default_model() -> str:
-    return (os.getenv("LLM_MODEL") or "").strip() or "gpt-4.1"
+    """서버 기본 모델 — `.env` 의 LLM_MODEL → 고객 확장의 `llm_overrides["default_model"]` → gpt-4.1."""
+    env = (os.getenv("LLM_MODEL") or "").strip()
+    if env:
+        return env
+    from api.extensions import registry  # noqa: PLC0415 — 확장은 기동 때 채워진다
+    ext = str(registry().llm_overrides.get("default_model") or "").strip()
+    return ext or "gpt-4.1"
 
 
 def _base_url() -> str:

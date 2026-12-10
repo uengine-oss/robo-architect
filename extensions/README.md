@@ -51,11 +51,11 @@ extensions/
 | `standard_item_providers[이름]` | 표준항목 공급원을 만드는 함수(`url` 하나를 받음) | `api/features/standard_items/annotate.py` `get_standard_provider` | `ROBO_STANDARD_MCP_URL` 이 있고 공급원이 꽂혀 있으면 켬. 여럿이면 `ROBO_STANDARD_PROVIDER` 로 고름 |
 | `env_defaults` | 환경변수 기본값 | `load_extensions` 가 바로 적용 | 고객 주소 · 기능 끔(`ROBO_FIGMA_ENABLED=false` 등) |
 | `routers` | FastAPI 라우터 | `load_extensions` 가 바로 붙임 | 고객 전용 API |
-| `llm_overrides` | 생성 모델 기본값 등 | **읽는 곳 없음** | 효과 없음 — 모델 기본값은 서버 `.env`(`LLM_MODEL`)로 정함 |
-| `deliverable_policies` | 산출물 파일 이름 틀 · 형식 · ECM | **읽는 곳 없음**(백엔드) | 효과 없음 — 화면 쪽 `deliverables` 값(§2)이 실제로 쓰임 |
+| `llm_overrides["default_model"]` | 생성 모델 기본값 | `api/platform/llm_model_choice.py` `default_model` | `.env` `LLM_MODEL` 이 비었을 때만(12-10). 다른 키는 읽지 않음 |
+| `deliverable_policies` | (옛 자리) | **읽지 않음 · 지우지 않음** | 산출물 정책은 화면 쪽 `deliverables` 값(§2)이 정함. 옛 묶음이 여기에 쓰므로 자리만 남김(12-10) |
 | `template_sets` | 코드 템플릿 묶음 | **읽는 곳 없음** | 효과 없음 — 템플릿은 이미지의 `templates/` 폴더에서 읽음(`api/features/code_templates/repository.py`) |
 
-> "읽는 곳 없음" 세 자리는 자리만 있다. 코어가 읽기 시작할 때까지 확장이 값을 넣어도 동작이 바뀌지 않는다.
+> `template_sets` 는 코어가 읽게 바꾼 뒤 템플릿을 확장 묶음으로 옮긴다(다음 단계). `deliverable_policies` 는 새 확장에서 쓰지 않는다.
 
 ### 1-4. 공급자 계약
 
@@ -226,4 +226,4 @@ Release 에 이미지 묶음과 같이 올린다. 서버의 `update.sh` 가 받�
 ### 5-8. 남은 것
 
 - 템플릿 묶음(`templates/`)은 아직 이미지 안에 있다 — `template_sets` 자리를 코어가 읽게 한 뒤 묶음으로 옮긴다.
-- `llm_overrides` · `deliverable_policies` 자리는 읽는 곳이 없다(§1-3).
+- `deliverable_policies` 는 옛 자리(읽지 않음 · 호환으로만 남김) · `llm_overrides` 는 `default_model` 만 읽는다(§1-3).

@@ -67,11 +67,12 @@ class Registry:
 
     # 인증 공급자 이름 → 만드는 함수(인자 없음, `SsoProvider` 를 낸다). `AUTH_PROVIDER` 가 이 이름을 고른다.
     auth_providers: dict[str, Callable[..., Any]] = field(default_factory=dict)
-    # LLM 공급자 덮어쓰기(게이트웨이·기본 모델). (P5: platform/llm 이 읽는다)
+    # LLM 기본값 — 지금 읽는 키는 `default_model` 하나(`.env` LLM_MODEL 이 비었을 때 · platform/llm_model_choice).
     llm_overrides: dict[str, Any] = field(default_factory=dict)
     # 표준항목(데이터 사전) 공급자 이름 → 만드는 함수. (P5: standard_items 가 읽는다)
     standard_item_providers: dict[str, Callable[..., Any]] = field(default_factory=dict)
-    # 산출물 정책 — 파일 이름 틀 · 허용 형식 · ECM 검사 같은 값. (P5: exportDocument 가 읽는다)
+    # 옛 자리 — **코어가 읽지 않는다**(2026-12-10). 산출물 정책(파일 이름 틀 · 형식)은 화면 확장의
+    # `deliverables` 값이 정한다. 옛 확장 묶음이 여기에 쓰므로 자리는 지우지 않는다(지우면 그 묶음이 기동 때 멈춘다).
     deliverable_policies: dict[str, Any] = field(default_factory=dict)
     # 코드 템플릿 세트(고객 데이터). (P5: code_templates 가 읽는다)
     template_sets: list[dict[str, Any]] = field(default_factory=list)
