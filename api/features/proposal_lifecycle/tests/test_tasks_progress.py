@@ -165,6 +165,7 @@ def test_read_progress_tolerates_invalid_utf8(tmp_path):
 
 
 @pytest.mark.skipif(hasattr(os, "geteuid") and os.geteuid() == 0, reason="root 는 권한 없이도 읽는다")
+@pytest.mark.skipif(os.name == "nt", reason="Windows 는 chmod(0) 으로 읽기를 막지 못한다")
 def test_read_progress_unreadable_file_returns_empty(tmp_path):
     f = tmp_path / tp.tasks_filename(PID)
     f.write_text(SAMPLE, encoding="utf-8")

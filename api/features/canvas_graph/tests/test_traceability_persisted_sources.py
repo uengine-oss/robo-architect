@@ -122,7 +122,8 @@ def test_분석_그래프가_교체돼도_영속_출처_스냅샷으로_표를_�
     fn = out["sources"][0]["functions"][0]
     assert fn["snapshot"] is True
     assert fn["location"] == "src/LeaveService.java:10-24"
-    tables = {t["name"]: t["access"] for t in fn["tables"]}
+    # 표 접근은 `accesses: [{op, via}]` 모양이다(직접 · 호출 경유를 가른다).
+    tables = {t["name"]: [a["op"] for a in t["accesses"]] for t in fn["tables"]}
     assert tables == {
         "HR_EMPLOYEE": ["READS"],
         "HR_LEAVE_REQUEST": ["READS", "WRITES"],
