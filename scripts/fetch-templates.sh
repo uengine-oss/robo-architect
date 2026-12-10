@@ -45,7 +45,8 @@ fetch_at_ref() {
     git_fetch fetch --depth 1 origin "$TEMPLATE_REF" || {
         echo "템플릿을 못 받았다 — private 저장소라 자격이 필요하다(TEMPLATE_TOKEN 또는 git 자격)" >&2; exit 1; }
     # 줄바꿈을 바꾸지 않는다 — Windows 의 core.autocrlf=true 가 CRLF 로 풀면 그대로 이미지에 구워진다
-    # (12-10 확인: 이 PC 에서 구운 01q 의 템플릿 40개 중 38개가 CRLF · 원본은 모두 LF).
+    # (12-10 확인: 원본 커밋은 40개 중 21개가 CRLF 인데, 이 PC 에서 구운 01q 에는 38개가 CRLF 였다.
+    #  생성 결과는 줄바꿈이 정리돼 같았지만, 원본 바이트와 같게 둔다).
     git -C "$DEST" -c core.autocrlf=false -c core.eol=lf checkout --quiet --detach FETCH_HEAD
 }
 
