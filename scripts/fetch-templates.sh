@@ -14,10 +14,25 @@ REPO="${TEMPLATE_REPO:-https://github.com/msa-ez/template-poscodx}"
 # 이 값은 2026-10-13 납품본 이미지에 실제로 들어 있던 커밋이다.
 TEMPLATE_REF="${TEMPLATE_REF:-339a555401f0326e7c5955c0d3a5e984a1874a0b}"
 
-# 템플릿 저장소는 **private** 이다(2026-12-10). 받는 길은 둘:
+# 템플릿 저장소는 **private** 이다(2026-12-10). 받는 길은 셋:
 #   ① 이 PC 의 git 자격(gh auth setup-git 등)이 msa-ez 에 닿으면 그대로
 #   ② TEMPLATE_TOKEN(또는 GH_TOKEN) — msa-ez/template-poscodx 를 읽을 수 있는 토큰. 화면에 띄우지 않는다.
 TOKEN="${TEMPLATE_TOKEN:-${GH_TOKEN:-}}"
+
+# ③ TEMPLATE_SRC — 템플릿 **폴더**를 그대로 복사한다(git · 토큰 없이). 고객 확장 저장소가
+#    템플릿을 함께 들고 있을 때 쓴다(확장 저장소의 templates/<세트> · 2026-12-10).
+#    확장 CI 는 이 길로 받는다.
+if [ -n "${TEMPLATE_SRC:-}" ]; then
+    [ -d "$TEMPLATE_SRC" ] || { echo "TEMPLATE_SRC 폴더가 없다: $TEMPLATE_SRC" >&2; exit 1; }
+    n=$(find "$TEMPLATE_SRC" -type f -not -path '*/.git/*' | wc -l | tr -d ' ')
+    [ "$n" -gt 0 ] || { echo "TEMPLATE_SRC 가 비었다: $TEMPLATE_SRC" >&2; exit 1; }
+    echo "→ 복사: $TEMPLATE_SRC → $DEST"
+    rm -rf "$DEST"
+    mkdir -p "$DEST"
+    (cd "$TEMPLATE_SRC" && tar -cf - --exclude=.git .) | tar -xf - -C "$DEST"
+    echo "완료 — 템플릿 파일 $n 개"
+    exit 0
+fi
 git_fetch() {
     if [ -n "$TOKEN" ]; then
         git -C "$DEST" -c http.extraHeader="Authorization: Basic $(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')" "$@"
@@ -29,7 +44,9 @@ git_fetch() {
 fetch_at_ref() {
     git_fetch fetch --depth 1 origin "$TEMPLATE_REF" || {
         echo "템플릿을 못 받았다 — private 저장소라 자격이 필요하다(TEMPLATE_TOKEN 또는 git 자격)" >&2; exit 1; }
-    git -C "$DEST" checkout --quiet --detach FETCH_HEAD
+    # 줄바꿈을 바꾸지 않는다 — Windows 의 core.autocrlf=true 가 CRLF 로 풀면 그대로 이미지에 구워진다
+    # (12-10 확인: 이 PC 에서 구운 01q 의 템플릿 40개 중 38개가 CRLF · 원본은 모두 LF).
+    git -C "$DEST" -c core.autocrlf=false -c core.eol=lf checkout --quiet --detach FETCH_HEAD
 }
 
 if [ -d "$DEST/.git" ]; then
