@@ -25,7 +25,7 @@ try {
     $port = ($portJson | ConvertFrom-Json)[0].HostPort
     $env:AUTH_TEST_PG_DSN = "host=127.0.0.1 port=$port dbname=auth_test user=auth_operator password=$testPassword connect_timeout=5"
     $env:OG_PG_DSN = $env:AUTH_TEST_PG_DSN
-    & .\.venv\Scripts\python.exe -m pytest api/features/accounts api/features/code_templates/test_template_overrides.py api/features/code_templates/test_code_templates.py api/features/code_templates/test_template_syntax.py api/features/code_templates/test_history_database.py api/features/auth/test_swp.py api/features/auth/test_figma_pairing.py api/features/ingestion/tests/test_runs.py api/features/ingestion/hybrid/tests/test_run_record_before_wipe.py --basetemp .pytest-authority-isolated -q
+    & .\.venv\Scripts\python.exe -m pytest api/features/accounts api/features/code_templates/test_template_overrides.py api/features/code_templates/test_code_templates.py api/features/code_templates/test_template_syntax.py api/features/code_templates/test_history_database.py api/features/auth/test_auth_config.py api/features/auth/test_figma_pairing.py api/features/ingestion/tests/test_runs.py api/features/ingestion/hybrid/tests/test_run_record_before_wipe.py --basetemp .pytest-authority-isolated -q
     $testExit = $LASTEXITCODE
     if ($testExit -ne 0) { throw "Authority tests failed ($testExit)" }
 } finally {

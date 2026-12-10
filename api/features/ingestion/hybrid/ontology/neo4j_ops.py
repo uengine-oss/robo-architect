@@ -330,7 +330,7 @@ def save_rules(session_id: str, rules: list[RuleDTO]) -> None:
                 "SET r.given = $given, r.`when` = $when, r.`then` = $then, "
                 "    r.source_function = $sf, r.source_container = $sc, r.confidence = $conf, "
                 "    r.source_function_id = $sfid, r.source_rule_id = $srid, "
-                # posco-web 이름 — 값은 source_function_id 와 같다. 추적성이 이미 만든
+                # 웹 판 이름 — 값은 source_function_id 와 같다. 추적성이 이미 만든
                 # 설계의 Rule 을 이 속성으로 읽으므로 같이 심는다.
                 "    r.source_module = $sm, "
                 "    r.source_summary = $source_summary, r.source_file_path = $source_file_path, "

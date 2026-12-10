@@ -2,7 +2,7 @@
 
 ## 왜 분리하는가
 
-사내 LLM 게이트웨이(POSCO P-GPT 등)는 OpenAI 호환이지만 **임베딩을 제공하지
+사내 LLM 게이트웨이(예: 사내 사내 게이트웨이 같은 것)는 OpenAI 호환이지만 **임베딩을 제공하지
 않는 경우가 있다.** 그런데 `OpenAIEmbeddings()` 는 `OPENAI_BASE_URL` /
 `OPENAI_API_KEY` 를 그대로 읽으므로, Chat 을 게이트웨이로 돌리면 임베딩까지
 따라가 런타임에 404/400 으로 깨진다.
@@ -41,7 +41,7 @@ def embedding_model(default: str = DEFAULT_EMBEDDING_MODEL) -> str:
 
 
 def _pgpt_embedding() -> dict[str, str]:
-    """P-GPT 임베딩 설정. **채팅용 `PGPT_BASE_URL` 만으로는 안 움직인다** —
+    """사내 게이트웨이 임베딩 설정. **채팅용 `PGPT_BASE_URL` 만으로는 안 움직인다** —
     게이트웨이가 임베딩을 제공하지 않는 경우가 있어, 임베딩은 명시해야 따라온다.
     순환 import 를 피하려고 함수 안에서 부른다."""
     from api.platform import ai_gateway
@@ -55,7 +55,7 @@ def describe() -> dict[str, Any]:
     dedicated_key = pgpt.get("api_key") or env_first(
         ["EMBEDDING_API_KEY", "OPENAI_EMBEDDING_API_KEY"], default=None
     )
-    # 채팅이 어디를 보는가 — P-GPT 가 켜졌으면 그쪽이다. 여기를 안 갱신하면
+    # 채팅이 어디를 보는가 — 사내 게이트웨이 가 켜졌으면 그쪽이다. 여기를 안 갱신하면
     # 게이트웨이로 옮겨 놓고도 "위험 없음"이라고 답한다.
     chat_base_url = env_str("PGPT_BASE_URL", default=None) or env_first(
         ["OPENAI_BASE_URL", "OPENAI_API_BASE"], default=None

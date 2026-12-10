@@ -1,4 +1,4 @@
-# Robo Architect — 서버 배포(posco-web) nginx.
+# Robo Architect — 서버 배포(웹 판) nginx.
 #
 # 설치본의 `app://` 핸들러(desktop/src/main/index.ts)가 하던 일 둘을 맡는다.
 #   1. SPA 와 Analyzer 리모트(`/analyzer/`)를 정적으로 낸다
@@ -67,6 +67,19 @@ server {
     location = /analyzer/assets/remoteEntry.js {
         try_files $uri =404;
         add_header Cache-Control "no-cache";
+    }
+
+    # 고객 화면 확장(실행 중 불러오기 · 16-robo-ext.envsh 가 잇는다) — 이름에 해시가 없으니 캐시하지 않는다.
+    # `^~` 로 아래 자산 정규식보다 먼저 잡는다. 확장이 없으면 /ext 링크가 없어 404.
+    location = /robo-runtime.json {
+        default_type application/json;
+        add_header Cache-Control "no-store";
+        try_files $uri =404;
+    }
+    location ^~ /ext/ {
+        disable_symlinks off;
+        add_header Cache-Control "no-cache";
+        try_files $uri =404;
     }
 
     # 해시가 붙은 빌드 자산 — 오래 둔다.

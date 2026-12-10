@@ -34,7 +34,7 @@ const emit = defineEmits(['update:activeTab'])
 const VIEW_TITLE = { Legacy: '레거시', Proposals: '프로포절', Stories: '요구사항', Requirements: '요구사항', Process: '프로세스', Processes: '프로세스', 'Event Modeling': '프로세스', Design: '설계', Data: '데이터', Aggregate: '데이터', Code: '코드' }
 const viewTitle = computed(() => VIEW_TITLE[props.activeTab] || props.activeTab)
 // 상단 줄은 그 화면의 도구가 있을 때만(프로세스 전환·개수·PRD) — Ontological Studio 처럼 위를 비운다.
-// 통합 P4: 로그인한 판(포스코 웹 등)에서는 **어느 프로젝트를 보고 있는지**가 늘 보여야 하므로 줄을 늘 그린다.
+// 통합 P4: 로그인한 판(웹 판 등)에서는 **어느 프로젝트를 보고 있는지**가 늘 보여야 하므로 줄을 늘 그린다.
 // 로그인이 없는 판(lite)은 예전처럼 도구가 있는 화면에서만.
 const auth = useAuthStore()
 const hasBar = computed(() => !!auth.token

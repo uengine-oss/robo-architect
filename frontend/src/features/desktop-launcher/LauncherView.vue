@@ -62,7 +62,7 @@ const projectError = ref(null)
 const anyBundledConnection = computed(() => launcher.savedConnections.find((c) => c.source === 'bundled') || null)
 const projectMode = computed(() => liteProfile.value && !!anyBundledConnection.value && !!desktop.projects)
 // 코드 폴더를 **요구하는가.** lite 의 프로젝트 모드만 요구했다. 새 프로젝트에 폴더를 받지 않는
-// 고객(`customer.projects.requireRoot === false`, 예: 포스코)은 그 단계도 건너뛴다.
+// 고객(`customer.projects.requireRoot === false`, 예: 고객)은 그 단계도 건너뛴다.
 const rootRequired = computed(() => projectMode.value && customer.projects?.requireRoot !== false)
 
 const gitFormName = ref('')

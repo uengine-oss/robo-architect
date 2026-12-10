@@ -1,6 +1,6 @@
 """사내망 밖에서 쓰는 개발용 로그인.
 
-SWP SSO 는 사내망에서만 응답한다. 그래서 SSO 를 강제해 두면 **밖에서는 아무것도
+사내 SSO 는 사내망에서만 응답한다. 그래서 SSO 를 강제해 두면 **밖에서는 아무것도
 테스트할 수 없다.** 이 우회로는 그 문제 하나만 푼다.
 
 지켜야 할 성질이 넷이다.
@@ -59,7 +59,7 @@ class DevAccount:
         return ok_id and ok_pw
 
     def identity(self) -> dict:
-        """`SwpIdentity.to_dict()` 와 같은 모양. 사용자 저장소가 한 길로 받는다."""
+        """SSO 공급자가 내는 사용자 dict(`sso.py`)와 같은 모양. 사용자 저장소가 한 길로 받는다."""
         return {
             "id": self.employee_no,
             "empno": self.employee_no,

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """`/api/gateway/**` 를 **로그인을 본 뒤에** Analyzer API Gateway 로 넘긴다.
 
-## 왜 생겼나 — 서버 배포(posco-web)
+## 왜 생겼나 — 서버 배포(웹 판)
 
 설치본에서는 이 경로를 Electron 의 `app://` 핸들러가 받아 **gateway 로 곧장**
 보냈다(`desktop/src/main/index.ts` `registerAppProtocol`). 이 앱을 거치지 않았으므로

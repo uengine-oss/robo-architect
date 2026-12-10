@@ -59,7 +59,7 @@ watch(() => props.visible, (open) => {
   uiGenerationMode.value = (stored === 'html' || stored === 'figma' || stored === 'figma-with-components')
     ? stored
     : 'figma'
-  // Figma 가 꺼진 서버(포스코)는 HTML 와이어프레임만 — 저장된 선택이 Figma 여도 HTML 로
+  // Figma 가 꺼진 서버(고객 서버)는 HTML 와이어프레임만 — 저장된 선택이 Figma 여도 HTML 로
   if (FIGMA_OFF.value) uiGenerationMode.value = 'html'
   if (FIGMA_VISIBLE.value) loadFigmaBindingInfo()
   checkCacheStatus()

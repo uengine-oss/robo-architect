@@ -128,7 +128,7 @@ export function registerHelpers(hb, sources, scope) {
  * 안에서 `{{options.serviceId}}` 를 쓰면 필드에서만 찾고 없으면 빈 문자열이다
  * (`../options.serviceId` 로 써야 올라간다). 그런데 템플릿은 그냥 `{{options…}}`
  * 로 쓴다 — 기준 구현이 항목마다 실어 주기 때문이다. 여기서도 그렇게 한다.
- * 그러지 않으면 패키지가 `com.poscodx..autoDebitApplication` 이 된다.
+ * 그러지 않으면 패키지가 `com.example..autoDebitApplication` 이 된다.
  */
 function withAmbient(node, ambient, seen = new WeakSet()) {
   if (Array.isArray(node)) return node.map((n) => withAmbient(n, ambient, seen))

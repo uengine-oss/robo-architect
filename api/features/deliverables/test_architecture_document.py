@@ -147,7 +147,7 @@ def test_설계_요소가_없는_스토리도_매트릭스에_남는다(monkeypa
 
 
 def test_에픽과_태스크가_매트릭스에_실린다(monkeypatch):
-    """포스코 문서는 에픽으로 묶고 스토리를 태스크로 다시 쪼갠다. 두 축이 없으면
+    """구조화된 US 문서는 에픽으로 묶고 스토리를 태스크로 다시 쪼갠다. 두 축이 없으면
     고객이 자기 문서의 구조를 이 매트릭스에서 못 찾는다."""
     monkeypatch.setattr(ad, "_fetch_all_user_stories", lambda sid: [])
     monkeypatch.setattr(ad, "_fetch_direct_links", lambda sid: {

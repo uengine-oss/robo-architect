@@ -1,11 +1,11 @@
 # 고객·판 행렬 — "브랜치 하나, 고객은 빌드 입력" 이 깨지지 않는지 매 push 마다 본다.
 #
 # 단일 브랜치 통합 설계 §3-3:
-#   빌드 행렬      CUSTOMER ∈ {default, posco} × EDITION ∈ {web, desktop} 를 굽는다
+#   빌드 행렬      CUSTOMER ∈ {default, example} × EDITION ∈ {web, desktop} 를 굽는다
 #   새는 문자열 0  default 빌드 번들에 고객 문자열(poscodx · swpsso · searchDataDictionary · 설계_ …)이 없다
 #   확장 등록부    없는 고객은 기동을 멈추고, 고른 고객 하나만 읽는다(api/tests/test_extensions.py)
 #
-# 포스코 동작 고정(골든 e2e)은 P5 에서 더한다 — 그때까지 현장 판은 posco-web 브랜치에서 굽는다.
+# 실제 고객 판은 고객 private 저장소(uengine-oss/robo-ext-<고객>)의 CI 가 이 코어를 받아 굽는다.
 name: customer-matrix
 
 on:
@@ -28,13 +28,18 @@ jobs:
       # 등록부는 표준 라이브러리만 쓴다 — 무거운 의존성 없이 돈다.
       - run: pip install pytest
       - run: python -m pytest -q api/tests/test_extensions.py
+      # 공개 코어 소스에 고객 이름 · 시스템 이름이 남지 않았나(2026-12-09) — 고객 코드는 private 확장에
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/check-customer-leaks.mjs --source
 
   web:
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
-        customer: [default, posco]
+        customer: [default, example]
         edition: [web, desktop]
     steps:
       - uses: actions/checkout@v4

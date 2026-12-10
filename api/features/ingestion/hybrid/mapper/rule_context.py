@@ -24,7 +24,7 @@ from api.platform.observability.smart_logger import SmartLogger
 _FN_LOOKUP_QUERY = """
 UNWIND $sources AS source
 MATCH (f)
-// ⚠ 루틴은 **`product_id`** 로 찾는다. `_id` 로 찾지 않는다 — 포스코 현장
+// ⚠ 루틴은 **`product_id`** 로 찾는다. `_id` 로 찾지 않는다 — 고객 현장
 // Ontological DB 는 `_id` 를 내부 정수 id 로 해석해 한 건도 맞지 않는다.
 // id 가 없을 때만 이름으로 찾는다(같은 이름이 다른 프로젝트 루틴일 수 있다).
 WHERE (

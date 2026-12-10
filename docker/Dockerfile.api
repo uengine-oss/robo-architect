@@ -1,4 +1,4 @@
-# Architect API — **서버 배포(posco-web) 용.** 설치본의 번들 python.exe 를 대신한다.
+# Architect API — **서버 배포(웹 판) 용.** 설치본의 번들 python.exe 를 대신한다.
 #
 # 설치본은 Electron 이 `python -m uvicorn api.main:app` 을 **사용자 PC 에서** 띄웠다.
 # 사내 PC·VDI 에서는 가상화가 안 돼 그 구조가 닿지 못했다(2026-11-09 이슈 6).
@@ -14,7 +14,7 @@
 #   3. 진입점 — `api.main:app` (authority 는 `api.authority:app`).
 #
 # 실리지 않는 것: claude CLI. **이 판은 Claude Code 터미널을 끈다**
-# (프런트 `VITE_DISABLE_CLAUDE_TERMINAL=1` · 근거는 deploy/posco-web/README.md §결정 ②).
+# (프런트 `VITE_DISABLE_CLAUDE_TERMINAL=1` · 근거는 고객 확장 저장소의 배포 문서).
 # ── 고객 확장 — 고른 고객(CUSTOMER) 폴더와 _default 만 남긴다(통합 P5) ─────────────
 # 다른 고객의 코드·문구는 이 이미지에 **실리지 않는다**(브랜치 대신 빌드 입력).
 # 없는 고객 이름이면 여기서 멈춘다 — 기본 판으로 조용히 구워지지 않게.

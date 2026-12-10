@@ -1,10 +1,10 @@
 """망마다 켜고 끄는 기능 — 화면이 무엇을 보여 줄지 서버가 알려 준다 (2026-11-24).
 
-첫 항목은 Figma. 포스코는 Figma 를 끈다(2026-11-23 사용자): 사내 서버에 https 가 없으면
+첫 항목은 Figma. 고객 판은 Figma 를 끈다(2026-11-23 사용자): 사내 서버에 https 가 없으면
 Figma 앱이 플러그인 연결을 막아, PC 마다 우회 없이는 쓸 수 없다.
 
     ROBO_FIGMA_ENABLED   비우면 켜짐(지금과 같음) · false/0/off/no 면 꺼짐
-                         포스코 확장(extensions/posco/backend)은 기본값을 false 로 둔다.
+                         고객 확장(extensions/<고객>/backend)이 기본값을 false 로 둘 수 있다.
 
 꺼지면
 - 화면: `GET /api/features` 의 `figma: false` 를 보고 Figma 진입점을 모두 숨긴다(안 정한 기능은 숨김 원칙).
@@ -18,7 +18,7 @@ Figma 앱이 플러그인 연결을 막아, PC 마다 우회 없이는 쓸 수 �
 
 까닭: 이 기능은 서버 컨테이너 안에서 셸을 띄우고 파일을 읽고 쓴다 — 데스크톱(내 PC 의 서버)에서는
 내 파일이지만, 여러 사람이 쓰는 서버에서는 **서버 자체**를 내주는 것이 된다(12-07 SAST 점검 높음 2건).
-포스코는 Code · Proposals 탭을 숨겨 쓰지 않는데도 경로는 열려 있었다. 꺼지면 HTTP 404 · 웹소켓은 닫는다.
+고객 판은 Code · Proposals 탭을 숨겨 쓰지 않는데도 경로는 열려 있었다. 꺼지면 HTTP 404 · 웹소켓은 닫는다.
 """
 
 from __future__ import annotations
@@ -53,7 +53,7 @@ def figma_enabled() -> bool:
 
 
 def standard_items_enabled() -> bool:
-    """표준항목(데이터 사전) — 공급원 주소가 있을 때만(포스코망). 비면 배지 · 검색 팝업을 숨긴다."""
+    """표준항목(데이터 사전) — 공급원 주소가 있을 때만(사내망). 비면 배지 · 검색 팝업을 숨긴다."""
     return bool((os.getenv("ROBO_STANDARD_MCP_URL") or "").strip())
 
 

@@ -3,7 +3,7 @@
 #
 # 왜: proxy_pass 에 이름을 그대로 적으면 nginx 는 **뜰 때 한 번만** IP 를 찾는다. architect-api 만
 #   다시 만들면(IP 가 바뀜) web 이 옛 IP 로 보내 /api 가 전부 502 가 된다
-#   (2026-11-27 포스코망 AP: "connect() failed (113: Host is unreachable)" → restart web 으로 넘김).
+#   (2026-11-27 고객 사내망 AP: "connect() failed (113: Host is unreachable)" → restart web 으로 넘김).
 #
 # 컨테이너 DNS(docker 127.0.0.11 · podman aardvark)로 이름이 풀리면 → resolver + 변수로 **요청 때마다**
 #   다시 찾는다(10초 캐시). 안 풀리면(DNS 없는 망 — 이름이 /etc/hosts 에만 있다) → 예전처럼 고정.

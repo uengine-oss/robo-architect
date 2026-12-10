@@ -24,7 +24,7 @@ from api.features.ingestion.user_story_format import (
     to_generated_user_stories,
 )
 
-FIXTURE = Path(__file__).parent / "fixtures" / "posco_user_stories.md"
+FIXTURE = Path(__file__).parent / "fixtures" / "structured_user_stories.md"
 
 
 @pytest.fixture(scope="module")

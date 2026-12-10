@@ -445,7 +445,7 @@ app.include_router(features_router)
 #
 # 허락하는 Origin(2026-12-07 점검 — 늘 "*" 이던 것을 좁힘). 화면은 nginx 가 같은 주소로 내주므로
 # 서버 배포에서는 남의 Origin 이 필요 없다. 목록은 **첫 요청 때** 정한다 — 고객 확장의 기본값
-# (예: 포스코 ROBO_FIGMA_ENABLED=false)이 main.py 끝의 load_extensions 에서 들어오기 때문.
+# (예: 고객 ROBO_FIGMA_ENABLED=false)이 main.py 끝의 load_extensions 에서 들어오기 때문.
 def cors_allow_origins() -> list[str]:
     def _split(raw: str | None) -> list[str]:
         return [o.strip().rstrip("/") for o in (raw or "").split(",") if o.strip()]
@@ -531,7 +531,7 @@ from api.features.code_templates.router import router as code_templates_router
 
 app.include_router(code_templates_router)
 
-# 생성 모델 목록(P-GPT /models) — 환경설정 모달이 부른다.
+# 생성 모델 목록(게이트웨이 /models) — 환경설정 모달이 부른다.
 from api.features.llm_models.router import router as llm_models_router  # noqa: E402
 app.include_router(llm_models_router)
 
@@ -561,7 +561,7 @@ from api.features.canvas_graph.router import router as canvas_graph_router
 from api.features.user_stories.catalog_router import router as user_stories_catalog_router
 
 app.include_router(health_router)
-# 서버 배포(posco-web): 브라우저의 `/api/gateway/**` 를 로그인·프로젝트 권한을 본 뒤
+# 서버 배포(웹 판): 브라우저의 `/api/gateway/**` 를 로그인·프로젝트 권한을 본 뒤
 # 분석 게이트웨이로 넘긴다. 데스크톱에서는 Electron 이 이 경로를 가로채므로 닿지 않는다.
 from api.features.gateway_proxy.router import router as gateway_proxy_router  # noqa: E402
 

@@ -41,7 +41,7 @@ os.environ["NEO4J_DATABASE"] = G
 
 from api.platform import pg  # noqa: E402
 
-FIXTURE = ROOT / "api/features/ingestion/tests/fixtures/posco_user_stories.md"
+FIXTURE = ROOT / "api/features/ingestion/tests/fixtures/structured_user_stories.md"
 
 _fail: list[str] = []
 _n = 0

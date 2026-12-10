@@ -197,7 +197,7 @@ async def delete_project(request: Request, graph: str, confirm: str = "") -> dic
     통째로 없애는 길을 공유 하나로 열지 않는다. 실수를 막으려고 `confirm` 에 **프로젝트
     이름 그대로**를 받는다(화면이 사람에게 그 이름을 다시 치게 한다).
 
-    ⓘ posco-web: `/api/projects/**` 는 authority(납품판 이미지)로 넘어가는데 그 판에는 이 경로가
+    ⓘ 웹 판: `/api/projects/**` 는 authority(납품판 이미지)로 넘어가는데 그 판에는 이 경로가
     없다 — `AuthorityProxyMiddleware` 가 이 한 경로만 넘기지 않고 여기서 처리한다. 이 프로세스는
     DB 소유자 자격(OG_PG_*)으로 붙으므로 `drop_project` 를 그대로 부를 수 있다.
     """

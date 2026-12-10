@@ -118,15 +118,15 @@ specs/proposal-changes.md
 # 분석해도 수 MB 다.
 robo-analyzer/data/
 
-# 코드 생성 템플릿 — 별도 저장소(msa-ez/template-poscodx)를 클론해 쓴다.
-# 내용을 우리 이력에 섞지 않는다. `scripts/fetch-templates.sh` 로 받는다.
+# 코드 생성 템플릿 — 고객 템플릿은 코어 이력에 섞지 않는다. `scripts/fetch-templates.sh` 로 받는다
+# (고객 확장 저장소가 템플릿을 들고 있으면 그 templates/ 를 TEMPLATE_SRC 로 복사 · 2026-12-10).
 templates/
 
 # analyzer stack runtime state (scripts/analyzer-stack.sh)
 .robo-logs/
 .robo-pids/
-# 코드 생성 템플릿 — 별도 저장소(msa-ez/template-poscodx)를 클론해 쓴다.
-# 내용을 우리 이력에 섞지 않는다. `scripts/fetch-templates.sh` 로 받는다.
+# 코드 생성 템플릿 — 고객 템플릿은 코어 이력에 섞지 않는다. `scripts/fetch-templates.sh` 로 받는다
+# (고객 확장 저장소가 템플릿을 들고 있으면 그 templates/ 를 TEMPLATE_SRC 로 복사 · 2026-12-10).
 #
 # ⚠ 이 줄이 없으면 **굽기가 막힌다.** 굽기는 이 폴더를 **필수 입력**으로 보는데
 #    (robo.ps1 의 `Assert-CleanReleaseRepository 'templates'`), 무시하지 않으면

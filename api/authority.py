@@ -25,8 +25,8 @@ async def lifespan(app):
     if not jwt_secret_configured() or len(os.environ.get("AUTH_JWT_SECRET", "").strip()) < 32:
         raise RuntimeError("중앙 서버의 AUTH_JWT_SECRET이 필요합니다.")
     from api.features.auth.config import AuthProvider, auth_provider
-    if auth_provider() is not AuthProvider.SWP:
-        raise RuntimeError("중앙 서버는 AUTH_PROVIDER=swp로 설정해야 합니다.")
+    if auth_provider() is not AuthProvider.SSO:
+        raise RuntimeError("중앙 서버는 AUTH_PROVIDER 를 고객 확장이 등록한 SSO 이름으로 설정해야 합니다.")
     # 서버 runtime 자격은 superuser가 아니다. 스키마도 여기서 만들지 않는다.
     role = pg.query("SELECT rolsuper, rolcreaterole, rolcreatedb, rolbypassrls "
                     "FROM pg_roles WHERE rolname = current_user")[0]
@@ -99,7 +99,8 @@ async def central_guard(request: Request, call_next):
 @app.get("/healthz")
 def health():
     policy = store.get_policy()
-    return {"status": "ok", "initialized": policy["initialized"]}
+    from api.extensions import extension_info
+    return {"status": "ok", "initialized": policy["initialized"], "extension": extension_info()}
 
 
 @app.post("/api/auth/introspect")
@@ -127,7 +128,7 @@ app.include_router(accounts_router)
 app.include_router(auth_router)
 app.include_router(projects_router)
 
-# 고객 확장 — 인증 공급자 주소 같은 프로필 기본값(env_defaults)이 여기서도 적용돼야 한다(SWP 로그인을 이 서버가 받는다).
+# 고객 확장 — 인증 공급자 주소 같은 프로필 기본값(env_defaults)이 여기서도 적용돼야 한다(SSO 로그인을 이 서버가 받는다).
 from api.extensions import load_extensions  # noqa: E402
 load_extensions(app)
 # /context는 프로젝트별 그래프에 붙는 PC에서 처리한다.

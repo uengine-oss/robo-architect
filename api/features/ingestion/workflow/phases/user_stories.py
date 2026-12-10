@@ -489,7 +489,7 @@ async def extract_user_stories_phase(ctx: IngestionWorkflowContext) -> AsyncGene
     _us_document_processed = False
     should_chunk_result = False
 
-    # ── 구조화된 US 명세 문서 (포스코 포맷) ──────────────────────────────
+    # ── 구조화된 US 명세 문서 (구조화 포맷) ──────────────────────────────
     #
     # 문서에 `##### [US-FR-001] 이름` 헤더가 있으면 **LLM 을 안 부른다.** 이미
     # 구조화돼 있어서 읽기만 하면 되고, LLM 에 넣으면 셋을 잃는다.

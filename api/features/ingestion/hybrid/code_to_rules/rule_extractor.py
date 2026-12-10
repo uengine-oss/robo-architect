@@ -14,7 +14,7 @@ product graph (robo-data-analyzer ``graph/product_graph.py`` ·
 Rules hang on the routine itself (``<routine id>::R-<line>``) — the old DBMS
 "rules scattered over child statements" shape and EXAMPLE nodes are gone.
 
-⚠ 노드 정체성은 **`product_id`** 다. `_id` 로 찾거나 읽지 않는다 — 포스코 현장
+⚠ 노드 정체성은 **`product_id`** 다. `_id` 로 찾거나 읽지 않는다 — 고객 현장
 Ontological DB 는 `_id` 를 내부 정수 id 로 해석한다.
 
 No LLM is required here — the semantic lift happened upstream in the analyzer.
@@ -170,7 +170,7 @@ def _structured_rule(rec) -> RuleDTO | None:
         source_function_id=function_id,
         source_rule_id=analyzer_id,
         source_container=_as_id(rec.get("source_container_id")),
-        # posco-web 이름 — 루틴 id 와 같다(추적성이 이 속성으로 루틴을 찾는다).
+        # 웹 판 이름 — 루틴 id 와 같다(추적성이 이 속성으로 루틴을 찾는다).
         source_module=function_id,
         source_summary=(rec.get("function_summary") or None),
         source_file_path=rec.get("source_file_path"),
