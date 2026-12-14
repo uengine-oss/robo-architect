@@ -186,11 +186,20 @@ async def lifespan(app: FastAPI):
     SmartLogger.log("INFO", "API stopped", category="api.lifespan")
 
 
+# API 문서(Swagger · ReDoc · OpenAPI)는 **기본으로 끈다**(2026-12-14 동적 점검 —
+# 모의해킹 A-015 "유추 가능한 경로"). 납품판에서 API 포트에 직접 닿으면 전체 API
+# 목록이 로그인 없이 보였다. 개발 중에만 `ROBO_API_DOCS=1` 로 켠다(켜도 기업 모드에서는
+# 로그인이 필요하다 — auth_guard 의 열린 목록에서 뺐다). authority · ingestion 은 이미 껐다.
+_API_DOCS = (os.environ.get("ROBO_API_DOCS") or "").strip().lower() in ("1", "true", "yes", "on")
+
 app = FastAPI(
     title="Event Storming Navigator API",
     description="API for Ontology-based Event Storming Canvas",
     version="1.0.0",
     lifespan=lifespan,
+    docs_url="/docs" if _API_DOCS else None,
+    redoc_url="/redoc" if _API_DOCS else None,
+    openapi_url="/openapi.json" if _API_DOCS else None,
 )
 
 # CORS for Vue.js frontend + Figma plugin sandbox.

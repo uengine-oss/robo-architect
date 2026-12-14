@@ -171,6 +171,14 @@ def main() -> int:
           _raises(store.adopt_graph, "Robo Graph!", "x", owner,
                   expect=ValueError, message="형식"))
     check("있는 graph 는 등록된다", _adopt_roundtrip(owner))
+    # 2026-12-14 동적 점검: 등록된 프로젝트에 다시 adopt 하면 부른 사람이 admin 이 되고
+    # ownerUid 를 덮어썼다. 지금은 거부하고 주인도 그대로여야 한다.
+    check("이미 주인이 있는 graph 는 다시 adopt 되지 않는다",
+          _raises(store.adopt_graph, p["graph"], "가로채기", guest,
+                  expect=ValueError, message="이미 프로젝트에 속한"))
+    check("거부된 뒤에도 주인은 그대로다",
+          (store.get_project(p["graph"]) or {}).get("ownerUid") == owner)
+    check("거부된 사람은 등급을 얻지 않는다", store.level_of(guest, p["graph"]) is None)
     p2 = store.create_project("두 번째", owner)
     created_graphs.append(p2["graph"])
     store.drop_project(p2["graph"])  # 표에서 지우고 graph 만 남기지 않는다
