@@ -1,7 +1,7 @@
 """같은 읽기가 동시에 몰리면 한 번만 돈다(single-flight).
 
 남이 쓰면 보고 있던 창이 모두 같은 트리를 **동시에** 다시 읽는다(collab `changed` →
-`robo:data-changed` → navigator refreshAll). 창 20개면 같은 조회가 20번이다 — 포스코 로컬 측정
+`robo:data-changed` → navigator refreshAll). 창 20개면 같은 조회가 20번이다 — 현장 로컬 측정
 (2026-11-19): 5초마다 쓰기 한 번에 다시 읽기 p95 933ms.
 
 여기서는 **결과를 남겨 두지 않는다**(캐시가 아니다). 같은 열쇠의 조회가 돌고 있는 동안 들어온

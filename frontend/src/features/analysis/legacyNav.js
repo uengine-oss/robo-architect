@@ -9,6 +9,12 @@ export const LEGACY_FEATURES = [
   { id: 'schema', label: '데이터 스키마', icon: 'LegacySchema' },
 ]
 
+/** 고객이 감춘 메뉴를 뺀다(`customer.legacy.hiddenFeatures`). */
+export function filterLegacyFeatures(all, hidden) {
+  const off = new Set(hidden || [])
+  return all.filter((f) => !off.has(f.id))
+}
+
 /** 분석기가 지금 보여 주는 메뉴 */
 export const legacyFeature = ref('upload')
 

@@ -4,6 +4,7 @@
 Actor 전파)을 그대로 유지하므로, 설정하지 않으면 아무것도 바뀌지 않는다.
 """
 
-from api.features.auth.config import AuthProvider, SwpSettings, auth_provider
+from api.features.auth.config import AuthProvider, auth_provider, auth_provider_name
+from api.features.auth.sso import SsoProvider
 
-__all__ = ["AuthProvider", "SwpSettings", "auth_provider"]
+__all__ = ["AuthProvider", "SsoProvider", "auth_provider", "auth_provider_name"]

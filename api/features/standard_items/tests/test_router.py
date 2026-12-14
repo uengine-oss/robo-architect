@@ -1,4 +1,4 @@
-"""표준항목 검색 · 확정 · 전파 · 되돌리기 API — 가짜 MCP(로컬) + 가짜 그래프 세션.
+"""표준항목 검색 · 확정 · 전파 · 되돌리기 API — 가짜 공급원(메모리) + 가짜 그래프 세션.
 
 가짜 그래프는 router · propagation 이 쓰는 쿼리 꼴만 알아듣는다(쿼리 글자를 다 흉내 내지 않는다).
 트랜잭션은 시작할 때 사본을 떠 두고 rollback 이면 되돌린다 — 실제 Ontological rollback 은 robo-std 에서 잰다.
@@ -17,16 +17,9 @@ from fastapi.testclient import TestClient
 
 from api.features.standard_items import annotate as annotate_mod
 from api.features.standard_items import router as router_mod
-from api.features.standard_items.tests.fake_mcp_server import start_in_thread
+from api.features.standard_items.tests.fake_provider import register_fake
 
 ALL = router_mod._ALL
-
-
-@pytest.fixture(scope="module")
-def fake_url():
-    server, url = start_in_thread()
-    yield url
-    server.should_exit = True
 
 
 def _prop(pid, parent_type, parent_id, name, display, **kw):
@@ -182,9 +175,8 @@ class _Graph:
 
 
 @pytest.fixture
-def client(monkeypatch, fake_url):
-    monkeypatch.setenv("ROBO_STANDARD_MCP_URL", fake_url)
-    monkeypatch.setattr(annotate_mod, "_provider", None)
+def client(monkeypatch):
+    register_fake(monkeypatch)
     g = _Graph()
     monkeypatch.setattr(router_mod, "get_session", g.session)
     monkeypatch.setattr(router_mod, "current_uid", lambda request: "U1")
@@ -216,7 +208,7 @@ def test_search_ranks_by_query(client):
     r = client.get("/api/standard-items/search", params={"q": "주문일"}).json()
     assert [i["id"] for i in r["items"]] == ["ORD_DT", "ORD_DTTM"]
     assert r["items"][0]["active"] and not r["items"][1]["active"]
-    assert r["error"] is None and r["source"].startswith("posco-mcp:")
+    assert r["error"] is None and r["source"].startswith("fake:")
     assert r["widened"] == []
 
 

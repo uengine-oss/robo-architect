@@ -102,7 +102,7 @@ RUN uv sync --frozen --no-dev --no-install-project
 
 COPY api ./api
 COPY scripts ./scripts
-# 고객 확장 — SWP 주소 같은 인증 프로필 기본값이 여기서 온다(이 서버가 SSO 로그인을 받는다).
+# 고객 확장 — SSO 주소 같은 인증 프로필 기본값이 여기서 온다(이 서버가 SSO 로그인을 받는다).
 ARG CUSTOMER=default
 COPY --from=ext /ext ./extensions
 ENV ROBO_CUSTOMER=${CUSTOMER}

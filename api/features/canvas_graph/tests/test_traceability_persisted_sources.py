@@ -122,7 +122,8 @@ def test_분석_그래프가_교체돼도_영속_출처_스냅샷으로_표를_�
     fn = out["sources"][0]["functions"][0]
     assert fn["snapshot"] is True
     assert fn["location"] == "src/LeaveService.java:10-24"
-    tables = {t["name"]: t["access"] for t in fn["tables"]}
+    # 표 접근은 `accesses: [{op, via}]` 모양이다(직접 · 호출 경유를 가른다).
+    tables = {t["name"]: [a["op"] for a in t["accesses"]] for t in fn["tables"]}
     assert tables == {
         "HR_EMPLOYEE": ["READS"],
         "HR_LEAVE_REQUEST": ["READS", "WRITES"],
@@ -148,7 +149,7 @@ def test_응답_모양이_옛_경로와_같다(monkeypatch):
 def test_루틴_조회는_product_id_로_맞춘다():
     """`f.id`·`f.name` 으로 맞추면 이 그래프에서 전건 0이다 — METHOD 에 그 속성이 없다.
 
-    지금 analyzer 는 노드 정체성을 `product_id` 로 쓴다. `_id` 로 찾으면 포스코
+    지금 analyzer 는 노드 정체성을 `product_id` 로 쓴다. `_id` 로 찾으면 고객
     Ontological DB 가 내부 정수 id 로 해석해 한 건도 안 맞는다.
     """
     src = inspect.getsource(tr._routine_entry)

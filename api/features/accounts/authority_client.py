@@ -35,7 +35,7 @@ def _internal_http_host(hostname: str) -> bool:
         return True
     # 점이 없는 한 단어 이름 — compose 서비스 이름(`authority`)이 이 모양이다.
     # 공용 DNS 에서는 풀리지 않고 컨테이너 망·사내 DNS 안에서만 닿는다. 서버 배포
-    # (posco-web) 통합 서버가 이 이름으로 붙는다. IP 를 박으면 사내 대역과 겹칠 수 있다.
+    # (웹 판) 통합 서버가 이 이름으로 붙는다. IP 를 박으면 사내 대역과 겹칠 수 있다.
     if "." not in hostname and ":" not in hostname and hostname.replace("-", "").isalnum():
         return True
     try:
@@ -98,7 +98,7 @@ _LOCAL_AI_FIELDS = ("embeddings", "aiGateway")
 def _overlay_local_ai(body: bytes) -> bytes:
     """중앙 응답의 AI 진단 칸을 **이 프로세스의 실제 설정**으로 덮는다.
 
-    ⚠ 2026-11-12 실측: 서버 배포(posco-web) 통합 서버에서
+    ⚠ 2026-11-12 실측: 서버 배포(웹 판) 통합 서버에서
     `curl /api/auth/provider` 가 `embeddings.baseUrl = https://api.openai.com/v1`,
     `keySource = inherited`, `chatBaseUrl = null` 을 돌려줬다. 그런데 같은 순간
     architect-api 컨테이너 안에서 `embeddings.describe()` 는
@@ -132,9 +132,9 @@ def _overlay_local_ai(body: bytes) -> bytes:
 
 
 def _sso_landing_from(path: str, response) -> Response | None:
-    """SWP 콜백에 중앙(authority)이 JSON 으로 답했으면 화면으로 넘기는 HTML 로 바꾼다.
+    """SSO 콜백에 중앙(authority)이 JSON 으로 답했으면 화면으로 넘기는 HTML 로 바꾼다.
 
-    ⚠ 2026-11-13 현장: `/api/auth/sso/valid` 는 브라우저가 SWP 에서 **이동해 오는**
+    ⚠ 2026-11-13 현장: `/api/auth/sso/valid` 는 브라우저가 SSO 공급자에서 **이동해 오는**
     주소인데, 이 미들웨어가 그대로 authority 에 넘기고 authority(납품판 이미지)는
     JSON 을 돌려준다 → 화면에 JSON 이 날것으로 뜨고 멈췄다. 세션 판단은 그대로
     중앙이 한 것을 쓴다 — 여기서는 **응답의 모양만** 바꾼다.

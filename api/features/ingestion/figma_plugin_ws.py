@@ -49,7 +49,7 @@ def get_plugin_metadata(file_key: str) -> dict[str, Any] | None:
 
 # 마지막으로 이 파일 키로 poll/announce 가 온 시각(monotonic). 예전에는 한 번이라도 왔으면
 # 영원히 "연결됨" 이라, 플러그인을 다른 파일로 옮긴 뒤에도 옛 파일 키로 메시지를 넣고
-# 120초 뒤 "응답 시간 초과" 가 됐다(2026-11-20 포스코 현장). 플러그인은 3초마다 poll 한다.
+# 120초 뒤 "응답 시간 초과" 가 됐다(2026-11-20 고객 현장). 플러그인은 3초마다 poll 한다.
 _last_seen: dict[str, float] = {}
 _ALIVE_WITHIN_S = 30.0
 

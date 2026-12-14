@@ -222,7 +222,7 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   /**
-   * SWP 콜백(`/api/auth/sso/valid`)이 놓고 간 로그인 결과를 한 번 꺼내 지운다.
+   * SSO 콜백(`/api/auth/sso/valid`)이 놓고 간 로그인 결과를 한 번 꺼내 지운다.
    * 그 페이지는 결과를 `sessionStorage` 에 두고 `/` 로 넘어온다(`router.py` `sso_landing`).
    */
   function takeSsoResult() {
@@ -295,7 +295,7 @@ export const useAuthStore = defineStore('auth', () => {
     return apply(body)
   }
 
-  /** SWP 로그인 페이지로 보낸다. 돌아오면 콜백이 세션을 만든다. */
+  /** SSO 공급자 로그인 페이지로 보낸다. 돌아오면 콜백이 세션을 만든다. */
   async function ssoLogin({ auto = false } = {}) {
     if (!auto) {
       // 사람이 직접 누른 것 — 로그아웃 뒤 막아 둔 자동 진입을 다시 연다
@@ -309,18 +309,18 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   /**
-   * 로그인 화면이 뜨자마자 SWP 를 한 번 거쳐 오게 할지 (2026-11-23 · 포스코 현장).
+   * 로그인 화면이 뜨자마자 SSO 공급자를 한 번 거쳐 오게 할지 (2026-11-23 · 현장).
    *
-   * 토큰은 탭마다 따로(sessionStorage)라 새 탭은 늘 익명으로 시작한다. 그때마다 「SWP 로 로그인」을
-   * 누르게 했는데, SWP 세션(포털 로그인)이 살아 있으면 누를 이유가 없다 — 거쳐 오면 바로 돌아온다.
-   * SWP 세션이 없으면 SWP 로그인 화면이 뜬다. 판단을 SWP 세션에 맡기므로 "앱을 켜면 로그인부터"
+   * 토큰은 탭마다 따로(sessionStorage)라 새 탭은 늘 익명으로 시작한다. 그때마다 「SSO 로 로그인」을
+   * 누르게 했는데, 공급자 세션(포털 로그인)이 살아 있으면 누를 이유가 없다 — 거쳐 오면 바로 돌아온다.
+   * 공급자 세션이 없으면 공급자 로그인 화면이 뜬다. 판단을 공급자 세션에 맡기므로 "앱을 켜면 로그인부터"
    * (자리를 비운 PC) 의도는 그대로다.
    *
    * 끝없이 돌지 않게: 2분 안에 두 번까지만 · 내가 로그아웃한 탭에서는 안 한다 · 승인 대기 · 거절은 안 한다.
    */
   function shouldAutoSso() {
-    if ((provider.value || {}).provider !== 'swp') return false
-    // 개발용 로그인이 켜진 서버(로컬 시험)는 사내망 밖이라 SWP 에 못 닿는다 — 자동으로 보내면 로그인 칸을
+    if (!(provider.value || {}).sso) return false
+    // 개발용 로그인이 켜진 서버(로컬 시험)는 사내망 밖이라 사내 SSO 에 못 닿는다 — 자동으로 보내면 로그인 칸을
     // 볼 수 없다. 현장 yml 은 개발용 로그인을 끈다(docker-compose.yml AUTH_DEV_LOGIN_ENABLED=false).
     if (((provider.value || {}).devLogin || {}).enabled) return false
     if (status.value !== 'anonymous' || token.value) return false

@@ -114,8 +114,8 @@ test.describe("central 이면 Bolt 와 Postgres 가 같이 중앙을 가리킨�
   });
 
   test("호스트명도 받는다 — IP 만이 아니다", () => {
-    expect(graphTopology({ ...env, ROBO_GRAPH_HOST: "graph.posco.net" }).host).toBe(
-      "graph.posco.net",
+    expect(graphTopology({ ...env, ROBO_GRAPH_HOST: "graph.example.com" }).host).toBe(
+      "graph.example.com",
     );
   });
 });
@@ -188,7 +188,7 @@ test.describe("중앙 모드에서 **루프백 주소를 거부한다**", () => 
 
   test("실제로 쓰는 주소들은 통과한다", () => {
     // 10/2 에 쓴 WSL 스위치 주소 · 사내 서버 · 이름.
-    for (const host of ["172.27.64.1", "10.10.0.5", "graph.posco.net"]) {
+    for (const host of ["172.27.64.1", "10.10.0.5", "graph.example.com"]) {
       expect(unreachableFromContainers(host)).toBeNull();
       expect(graphTopology({ ROBO_GRAPH_MODE: "central", ROBO_GRAPH_HOST: host }).host).toBe(
         host,

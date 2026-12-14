@@ -20,7 +20,7 @@ GWT = """[
       "name": "Aggregate: LeaveApplication",
       "description": "결재 화면에서 상신",
       "fieldValues": {
-        "approvalUrl": "http://hr.posco.com/approve",
+        "approvalUrl": "http://hr.example.com/approve",
         "path": "a//b"
       }
     }
@@ -39,7 +39,7 @@ def test_old_regex_reproduces_the_field_error():
 def test_slashes_inside_strings_survive():
     data = loads_llm_json(GWT)
     fv = data[0]["given"]["fieldValues"]
-    assert fv["approvalUrl"] == "http://hr.posco.com/approve"
+    assert fv["approvalUrl"] == "http://hr.example.com/approve"
     assert fv["path"] == "a//b"
 
 

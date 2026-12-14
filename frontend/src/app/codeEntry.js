@@ -37,7 +37,7 @@ async function hasActiveProposal() {
     const list = await r.json()
     return Array.isArray(list) && list.some((p) => p && p.status && !DONE.has(String(p.status)))
   } catch {
-    return false   // 프로포절을 못 쓰는 판(포스코 등) — 문서 설계 흐름으로 본다
+    return false   // 프로포절을 못 쓰는 판(고객 판 등) — 문서 설계 흐름으로 본다
   }
 }
 

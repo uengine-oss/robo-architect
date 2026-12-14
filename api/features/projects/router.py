@@ -90,8 +90,16 @@ async def create_project(request: Request, body: dict = Body(...)) -> dict:
 
 @router.post("/adopt")
 async def adopt(request: Request, body: dict = Body(...)) -> dict:
-    """이미 있는 graph 를 프로젝트로 올린다. 전환 전 데이터를 목록에 넣는 길이다."""
-    uid = _uid(request)
+    """이미 있는 graph 를 프로젝트로 올린다. 전환 전 데이터를 목록에 넣는 길이다.
+
+    **관리자만** 부른다 — 중앙 authority(`api/authority.py`)와 같은 규칙이다. 예전에는
+    authority 를 거치지 않는 배치(데스크톱 · 단일 서버 · 개발)에서 이 경로가 검사 없이
+    열려 있어, 로그인한 누구나 남의 graph 를 자기 것으로 올릴 수 있었다(2026-12-14 동적
+    점검). 이미 주인이 있는 graph 는 관리자라도 `store.adopt_graph` 가 거부한다.
+    """
+    from api.features.accounts.guard import require_admin  # 순환 import 를 피해 늦게
+
+    uid = require_admin(request)
     store.ensure_schema()
     payload = body or {}
     project = _guard(store.adopt_graph, payload.get("graph", ""), payload.get("name", ""), uid,
@@ -197,7 +205,7 @@ async def delete_project(request: Request, graph: str, confirm: str = "") -> dic
     통째로 없애는 길을 공유 하나로 열지 않는다. 실수를 막으려고 `confirm` 에 **프로젝트
     이름 그대로**를 받는다(화면이 사람에게 그 이름을 다시 치게 한다).
 
-    ⓘ posco-web: `/api/projects/**` 는 authority(납품판 이미지)로 넘어가는데 그 판에는 이 경로가
+    ⓘ 웹 판: `/api/projects/**` 는 authority(납품판 이미지)로 넘어가는데 그 판에는 이 경로가
     없다 — `AuthorityProxyMiddleware` 가 이 한 경로만 넘기지 않고 여기서 처리한다. 이 프로세스는
     DB 소유자 자격(OG_PG_*)으로 붙으므로 `drop_project` 를 그대로 부를 수 있다.
     """

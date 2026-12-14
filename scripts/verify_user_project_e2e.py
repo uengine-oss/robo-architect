@@ -150,12 +150,12 @@ def main() -> int:  # noqa: C901 — 전 구간을 한 흐름으로 읽히게 �
     # ── 1. 로그인이 사용자를 만드는가 ────────────────────────────────
     head("1. 로그인하면 새 사용자가 들어오는가")
 
-    # SWP 가 주는 신원 그대로. `api/features/auth/swp.py` 의 SwpIdentity.to_dict() 모양이다.
+    # SSO 공급자가 주는 신원 그대로 — `api/features/auth/sso.py` 의 사용자 dict 모양이다.
     newcomer = {
         "id": PREFIX + "-001", "empno": PREFIX + "-001",
         "username": "hong.gildong", "name": "홍길동",
-        "email": f"{PREFIX}-001@posco.local", "department": "인사그룹",
-        "source": "swp",
+        "email": f"{PREFIX}-001@example.local", "department": "인사그룹",
+        "source": "sso",
     }
     check("처음에는 그런 사용자가 없다", accounts.get_user(newcomer["empno"]) is None)
 
@@ -214,7 +214,7 @@ def main() -> int:  # noqa: C901 — 전 구간을 한 흐름으로 읽히게 �
     member_tok = None
     me = accounts.get_user(PREFIX + "-001")
     from api.features.auth.tokens import issue_token  # noqa: E402
-    member_tok = issue_token(me, source="swp")
+    member_tok = issue_token(me, source="sso")
     mr = client.get("/api/accounts", headers={"Authorization": f"Bearer {member_tok}"})
     check("일반 사용자는 403 — 401 이 아니라", mr.status_code == 403, str(mr.status_code))
 
@@ -252,7 +252,7 @@ def main() -> int:  # noqa: C901 — 전 구간을 한 흐름으로 읽히게 �
     owner = PREFIX + "-001"
     guest = PREFIX + "-002"
     accounts.upsert_from_sso({"id": guest, "empno": guest, "username": "kim",
-                              "name": "김철수", "department": "IT", "source": "swp"})
+                              "name": "김철수", "department": "IT", "source": "sso"})
     accounts.set_status(guest, accounts.STATUS_APPROVED)
 
     p = projects.create_project("E2E 검증 프로젝트", owner)

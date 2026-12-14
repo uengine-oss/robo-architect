@@ -84,7 +84,7 @@ function providerAttempts() {
 // Tab state management — 시작 탭.
 //
 // 순서: ① 데스크톱 셸의 탭은 `?view=<탭>` 으로 원하는 화면에서 시작한다(desktop/src/main/tabs.ts)
-//       ② 고객 확장이 정한 시작 탭 — 포스코는 'Legacy'(그 판은 Proposals 를 감춰서, 그대로 두면 목록에 없는
+//       ② 고객 확장이 정한 시작 탭 — 고객 판은 'Legacy'(그 판은 Proposals 를 감춰서, 그대로 두면 목록에 없는
 //          탭으로 앱이 열린다. 작업 순서의 첫 단계이기도 하다: 레거시 분석 → 문서 업로드 → 프로세스 → 룰 매핑 → ES 승격)
 //       ③ 코어 기본 'Proposals'.
 const _startQuery = new URLSearchParams(window.location.search)

@@ -67,10 +67,10 @@ def token_ttl_seconds() -> int:
     return ttl if ttl > 0 else _DEFAULT_TTL
 
 
-def issue_token(user: dict[str, Any], source: str = "swp") -> str:
+def issue_token(user: dict[str, Any], source: str = "sso") -> str:
     """사용자 한 명에게 세션 토큰을 준다.
 
-    `source` 는 어떤 경로로 로그인했는지다 — `swp` 또는 `dev`. 감사에서 개발용
+    `source` 는 어떤 경로로 로그인했는지다 — SSO 공급자 이름(router 가 넘긴다) 또는 `dev`. 감사에서 개발용
     우회 로그인을 구분할 수 있어야 하므로 토큰 안에 남긴다.
     """
     from api.features.accounts.authority_client import authority_url

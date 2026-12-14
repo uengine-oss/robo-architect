@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """`/api/gateway/**` 를 **로그인을 본 뒤에** Analyzer API Gateway 로 넘긴다.
 
-## 왜 생겼나 — 서버 배포(posco-web)
+## 왜 생겼나 — 서버 배포(웹 판)
 
 설치본에서는 이 경로를 Electron 의 `app://` 핸들러가 받아 **gateway 로 곧장**
 보냈다(`desktop/src/main/index.ts` `registerAppProtocol`). 이 앱을 거치지 않았으므로
@@ -73,11 +73,32 @@ def _strict() -> bool:
             or bool(os.environ.get("ROBO_AUTHORITY_URL", "").strip()))
 
 
+def _is_admin(request: Request) -> bool:
+    """중앙 관리자인가 — 사용자 관리와 같은 판정(`accounts.guard.require_admin`)."""
+    from api.features.accounts.guard import require_admin  # 순환 import 를 피해 늦게
+    try:
+        require_admin(request)
+        return True
+    except HTTPException:
+        return False
+
+
 def _check_graph(request: Request) -> None:
     graph = (request.headers.get("x-neo4j-database") or "").strip()
     if not graph:
         # 헤더가 없으면 각 서비스가 자기 기본 graph(`NEO4J_DATABASE` = 공용 분석 graph)
-        # 를 쓴다. 그것은 설치본과 같은 동작이고, 프로젝트 graph 는 아니다.
+        # 를 쓴다. 예전에는 여기서 그냥 넘겨, 로그인한 누구나 공용 graph 를 읽고
+        # `DELETE /robo/delete/` 로 지울 수 있었다(2026-12-14 동적 점검). 화면은 늘 이
+        # 헤더를 붙이므로(내 프로젝트 graph), 헤더 없는 요청은 화면 밖에서 온 것이다.
+        uid = request_uid(request)
+        if not uid:
+            if _strict():
+                raise HTTPException(status_code=403, detail="로그인 후 프로젝트를 선택하세요.")
+            return  # 인증을 안 쓰는 개발 · 데스크톱 — 설치본과 같은 동작
+        if request.method not in _READ_METHODS:
+            raise HTTPException(status_code=403, detail="프로젝트 graph 를 지정하세요 — 공용 분석 graph 는 고칠 수 없습니다.")
+        if not _is_admin(request):
+            raise HTTPException(status_code=403, detail="프로젝트를 고른 뒤 요청하세요.")
         return
     uid = request_uid(request)
     if not uid:

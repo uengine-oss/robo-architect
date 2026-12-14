@@ -4,7 +4,7 @@ import { createLogger, newOpId } from '@/app/logging/logger'
 import { useTerminologyStore } from '@/features/terminology/terminology.store'
 // 043-fix — 미리보기(Data) 중에는 라이브 CQRS 참조 검사를 건너뛴다(제안 diff 대상).
 import { isAnyPreviewActive } from '@/app/previewSession'
-// 표준항목(데이터 사전) 배지 · 검색 팝업 — 공급원이 있는 망(포스코)에서만 보인다(2026-11-30)
+// 표준항목(데이터 사전) 배지 · 검색 팝업 — 공급원이 있는 망(고객 서버)에서만 보인다(2026-11-30)
 import { STANDARD_ITEMS_VISIBLE } from '@/app/featureVisibility'
 import { useCanvasStore } from '@/features/canvas/canvas.store'
 import StandardItemSearchModal from './StandardItemSearchModal.vue'

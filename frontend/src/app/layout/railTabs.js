@@ -3,7 +3,7 @@
 // ## 누가 새 탭을 쓰나
 //
 // 데스크톱 **lite** 프로필만이다 — 창 하나에 탭 줄(main/tabs.ts)이 있다.
-//   - 웹 판(포스코 등): `window.desktop` 이 없다 → 지금처럼 제자리 전환
+//   - 웹 판(고객 판 등): `window.desktop` 이 없다 → 지금처럼 제자리 전환
 //   - enterprise 프로필: preload 는 같아서 `window.raShell` 이 **있다**. 그런데 탭 창이 아니라
 //     main 이 `shell:tabs:open` 처리기를 아예 안 단다(wireShellIpc 는 lite 에서만) — 그래서
 //     `raShell.openTab` 이 있다는 것만으로 가르면 enterprise 에서 누른 것이 **조용히 사라진다.**

@@ -760,7 +760,7 @@ async def _create_command_ui(
             else:
                 # --- HTML 방식: HTML 와이어프레임을 늘 실제로 만든다 (2026-11-24) ---
                 # 전에는 컴포넌트 디자인(sceneGraph)이 되면 HTML 칸에 빈 틀만 넣었다 — Figma 를 끄고 HTML 만
-                # 보는 서버(포스코)에서는 모든 화면이 같은 빈 틀이었다. 디자인 보기는 Figma 가 켜진 서버에서만 같이 만든다.
+                # 보는 서버(고객 서버)에서는 모든 화면이 같은 빈 틀이었다. 디자인 보기는 Figma 가 켜진 서버에서만 같이 만든다.
                 from api.platform.features import figma_enabled  # noqa: PLC0415
                 if figma_enabled():
                     sg = await _generate_scene_graph(ctx, base_prompt, ui_display_name)

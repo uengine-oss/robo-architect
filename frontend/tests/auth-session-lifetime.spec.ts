@@ -24,7 +24,7 @@ test.use({ storageState: { cookies: [], origins: [] } })
  */
 
 const PROVIDER = {
-  provider: 'swp',
+  provider: 'corp_sso', sso: { name: 'corp_sso', label: '사내 SSO' },
   enterprise: true,
   devLogin: { enabled: true, loginId: 'test', employeeNo: 'DEV-TEST' },
   approvalRequired: false,
@@ -132,7 +132,7 @@ test.describe('세션의 수명', () => {
     ).toBeNull()
     await expect(fresh.locator('.login__card'), '로그인 화면이 떠야 한다')
       .toBeVisible({ timeout: 30_000 })
-    await expect(fresh.locator('.login__card')).toContainText('SWP 로 로그인')
+    await expect(fresh.locator('.login__card')).toContainText('사내 SSO 로 로그인')
     await expect(fresh.locator('.login__card'), 'dev 로그인 칸도 함께')
       .toContainText('개발용 로그인')
     await fresh.close()

@@ -33,8 +33,8 @@ test('옛 백엔드의 not-shipped 도 감춘다', () => {
 })
 
 test('어디로 — 게이트웨이 이름 · OpenAI · Anthropic', () => {
-  expect(destinationLabel({ status: 'routed' }, 'P-GPT')).toBe('P-GPT')
-  expect(destinationLabel({ status: 'default' }, 'P-GPT')).toBe('OpenAI')
-  expect(destinationLabel({ status: 'direct', target: 'anthropic' }, 'P-GPT')).toBe('Anthropic')
-  expect(destinationLabel({ status: 'config-only' }, 'P-GPT')).toBe('분석기 설정을 따름')
+  expect(destinationLabel({ status: 'routed' }, '사내 게이트웨이')).toBe('사내 게이트웨이')
+  expect(destinationLabel({ status: 'default' }, '사내 게이트웨이')).toBe('OpenAI')
+  expect(destinationLabel({ status: 'direct', target: 'anthropic' }, '사내 게이트웨이')).toBe('Anthropic')
+  expect(destinationLabel({ status: 'config-only' }, '사내 게이트웨이')).toBe('분석기 설정을 따름')
 })

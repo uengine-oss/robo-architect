@@ -235,7 +235,7 @@ async def get_context(
 ) -> dict:
     """세션의 ES 모델을 렌더 컨텍스트로 편다.
 
-    `serviceId` 는 자바 패키지의 한 마디가 되므로(`com.poscodx.<serviceId>.…`)
+    `serviceId` 는 자바 패키지의 한 마디가 되므로(`com.example.<serviceId>.…`)
     호출자가 정한다. 화면은 세션 이름을 기본값으로 보여 주고 사용자가 고치게
     한다 — 여기서 추측하지 않는다.
     """

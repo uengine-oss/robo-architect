@@ -132,7 +132,7 @@ export function installBackendHeaderInterceptor() {
           headers.set('X-Project-Graph', auth.projectGraph)
           touched = true
         }
-        // 내가 고른 생성 모델(환경설정). 서버는 P-GPT 목록에 있는 이름만 받는다.
+        // 내가 고른 생성 모델(환경설정). 서버는 게이트웨이 목록에 있는 이름만 받는다.
         const llmModel = auth.user ? currentChoice(auth.user.uid) : ''
         if (llmModel && !headers.has('X-LLM-Model')) {
           headers.set('X-LLM-Model', llmModel)

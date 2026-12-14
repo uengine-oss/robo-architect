@@ -228,8 +228,8 @@ def test_context_provider_adds_phase(llm, logs):
 
 
 def test_redact_masks_keys_and_personal_data():
-    s = diag.redact("key sk-abcdefghijklmnop mail a.b@posco.com tel 010-1234-5678 Bearer abcdefghijk")
-    assert "sk-abcdefghijklmnop" not in s and "posco.com" not in s and "1234-5678" not in s
+    s = diag.redact("key sk-abcdefghijklmnop mail a.b@example.com tel 010-1234-5678 Bearer abcdefghijk")
+    assert "sk-abcdefghijklmnop" not in s and "example.com" not in s and "1234-5678" not in s
     assert "abcdefghijk" not in s
 
 

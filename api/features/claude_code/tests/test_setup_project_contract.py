@@ -8,7 +8,13 @@ import os
 import tempfile
 
 import pytest
+from pathlib import Path
 from unittest.mock import patch
+
+# setup-project 는 이 저장소의 `.claude/skills/speckit-*` 을 작업 폴더로 복사한다. 그 폴더는 git 에 없고
+# (speckit 을 설치한 개발 PC 에만 있다) 없으면 500 이 정상 동작이다 — 설치 안 된 곳에서는 건너뛴다.
+_SPECKIT = Path(__file__).resolve().parents[4] / ".claude" / "skills" / "speckit-plan"
+pytestmark = pytest.mark.skipif(not _SPECKIT.is_dir(), reason=f"speckit 스킬이 설치되지 않음({_SPECKIT})")
 
 
 @pytest.fixture

@@ -47,7 +47,7 @@ def test_flag_values(monkeypatch, value, on):
     assert body["figma"] is on and body["standardItems"] is False
 
 
-@pytest.mark.parametrize("url,on", [(None, False), ("", False), ("  ", False), ("http://ace.posco.com:8029/mcp", True)])
+@pytest.mark.parametrize("url,on", [(None, False), ("", False), ("  ", False), ("http://mcp.example.com:8029/mcp", True)])
 def test_standard_items_flag(monkeypatch, url, on):
     # 표준항목은 공급원 주소가 있을 때만 — 그룹사망 · 시험은 비워 두어 화면에서 숨긴다(2026-11-30)
     if url is None:
@@ -76,9 +76,9 @@ def test_on_is_unchanged(monkeypatch):
         assert s.receive_text() == "hi"
 
 
-def test_posco_extension_defaults_off():
+def test_example_extension_defaults_off():
     from api.extensions import Registry
-    from extensions.posco.backend import register
+    from extensions.example.backend import register
     reg = Registry()
     register(None, reg)
     assert reg.env_defaults.get("ROBO_FIGMA_ENABLED") == "false"

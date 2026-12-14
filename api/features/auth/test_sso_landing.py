@@ -1,4 +1,4 @@
-"""SWP 콜백이 JSON 을 날것으로 보여주지 않고 SPA 로 넘기는지 (2026-11-13 현장)."""
+"""SSO 콜백이 JSON 을 날것으로 보여주지 않고 SPA 로 넘기는지 (2026-11-13 현장)."""
 
 import json
 import re
@@ -33,7 +33,7 @@ def test_payload_round_trips_and_cannot_close_script():
     assert _stash(resp) == payload
 
 
-# ── 중앙(authority)으로 넘기는 길 — posco-web 이 실제로 타는 길 ─────────────
+# ── 중앙(authority)으로 넘기는 길 — 웹 판 이 실제로 타는 길 ─────────────
 
 def _proxied_app(monkeypatch, authority_reply):
     import httpx
@@ -67,9 +67,9 @@ def test_proxied_sso_json_becomes_landing(monkeypatch):
 
 def test_proxied_sso_redirect_passes_through(monkeypatch):
     import httpx
-    client = _proxied_app(monkeypatch, lambda req: httpx.Response(302, headers={"location": "https://swp/login"}))
+    client = _proxied_app(monkeypatch, lambda req: httpx.Response(302, headers={"location": "https://sso.example/login"}))
     r = client.get("/api/auth/sso/valid")
-    assert r.status_code == 302 and r.headers["location"] == "https://swp/login"
+    assert r.status_code == 302 and r.headers["location"] == "https://sso.example/login"
 
 
 def test_other_auth_paths_stay_json(monkeypatch):

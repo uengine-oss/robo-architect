@@ -313,7 +313,7 @@ watch(isFigmaWithComponentsEnabled, (enabled) => {
     uiGenerationMode.value = 'figma'
   }
 })
-// Figma 가 꺼진 서버(포스코)는 HTML 와이어프레임만 쓴다 — 저장된 선택이 Figma 여도 HTML 로,
+// Figma 가 꺼진 서버(고객 서버)는 HTML 와이어프레임만 쓴다 — 저장된 선택이 Figma 여도 HTML 로,
 // Figma 연결 정보도 읽지 않는다(그 경로는 404 로 막혀 있다).
 watch(FIGMA_VISIBLE, (on) => { if (on) loadFigmaBindingInfo() }, { immediate: true })
 watch(FIGMA_OFF, (off) => { if (off) uiGenerationMode.value = 'html' }, { immediate: true })

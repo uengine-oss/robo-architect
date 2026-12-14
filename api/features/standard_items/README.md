@@ -11,11 +11,14 @@ LLM 결과 행을 `upsert_properties_bulk` 로 저장하기 **직전**에 `annot
 
 ```
 StandardItemProvider.search(keyword) -> StandardLookup(items, source, checked_at, error)
-   └ McpDataDictionaryProvider   POSCO 표준항목 MCP (포스코망)  ← 지금
-   └ (그룹사망) KS 철강 표준 LLM 검색 공급원                     ← 나중에 같은 자리
+   └ 고객 확장이 `registry.standard_item_providers[<이름>] = 공급원(url)` 로 꽂는다
+     (예: 고객 사내 표준 사전 MCP — 코드는 고객 private 확장 저장소에 있다)
+   └ tests/fake_provider.py      코어 시험용 메모리 공급원
 ```
 
-공급원 고르기는 `annotate.get_standard_provider()` 한 곳. 지금은 `ROBO_STANDARD_MCP_URL` 이 있으면 MCP.
+공급원 고르기는 `annotate.get_standard_provider()` 한 곳:
+`ROBO_STANDARD_MCP_URL`(공급원 주소)이 있고 꽂힌 공급원이 있으면 켠다. 여럿이면 `ROBO_STANDARD_PROVIDER` 로 고른다.
+주소만 있고 꽂힌 공급원이 없으면 꺼진 것과 같고 WARN 로그를 한 번 남긴다.
 
 ## 맞추는 규칙 (`matching.py`)
 
@@ -34,7 +37,7 @@ StandardItemProvider.search(keyword) -> StandardLookup(items, source, checked_at
 
 조회 키워드는 `displayName`(한글). 빈칸을 뺀 꼴(`주문 번호` → `주문번호`)을 먼저 묻는다.
 "사용 중" 판정은 `is_active_status` 한 곳 — 기본 목록은 상수, `.env` `ROBO_STANDARD_ACTIVE_STATUSES` 로 덮는다
-(포스코망 MCP 는 `A`).
+(사내망 MCP 는 `A`).
 
 ## Property 노드에 생기는 칸
 

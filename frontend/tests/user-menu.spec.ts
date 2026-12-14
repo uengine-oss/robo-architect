@@ -12,7 +12,7 @@ import { test, expect } from '@playwright/test'
 test.use({ storageState: { cookies: [], origins: [] } })
 
 const PROVIDER = {
-  provider: 'swp', enterprise: true, callbackAllowlist: [], embeddings: {},
+  provider: 'corp_sso', sso: { name: 'corp_sso', label: '사내 SSO' }, enterprise: true, callbackAllowlist: [], embeddings: {},
   devLogin: { enabled: true, loginId: 'test' }, approvalRequired: true,
   jwtSecretConfigured: true, sessionTtlSeconds: 28800, enforce: true, bindConnection: true,
 }
@@ -66,7 +66,7 @@ test.describe('사용자 메뉴', () => {
   })
 
   test('일반 사용자에게는 관리자 표시가 없다', async ({ page }) => {
-    await signedIn(page, { ...USER, role: 'member', source: 'swp' })
+    await signedIn(page, { ...USER, role: 'member', source: 'corp_sso' })
     await page.locator('.um__btn').click()
     await expect(page.locator('.um__tag--admin')).toHaveCount(0)
     await expect(page.locator('.um__tag--dev')).toHaveCount(0)

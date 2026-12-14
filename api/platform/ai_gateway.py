@@ -1,16 +1,16 @@
-"""P-GPT — 사내 AI 게이트웨이 설정 묶음.
+"""사내 게이트웨이 — 사내 AI 게이트웨이 설정 묶음.
 
 ## 왜 필요한가
 
 AI 를 부르는 자리가 **여섯 갈래**인데, 갈래마다 설정 이름이 달랐다. 그래서
-"P-GPT 로 돌렸다"고 말할 수 있는 자리가 없었다 — 어떤 갈래는 옮겨졌고 어떤
+"사내 게이트웨이 로 돌렸다"고 말할 수 있는 자리가 없었다 — 어떤 갈래는 옮겨졌고 어떤
 갈래는 여전히 밖으로 나가는데, **화면에도 로그에도 그 구분이 안 보였다.**
 
 여기가 그 한 자리다. 키 하나로 옮겨지는 갈래는 옮기고, **옮겨지지 않는
 갈래는 이름을 불러 준다**(`describe()`). 조용히 초록인 것이 이 기능의 유일한
 실패 방식이다.
 
-    PGPT_BASE_URL        게이트웨이 endpoint (이것이 있으면 P-GPT 모드)
+    PGPT_BASE_URL        게이트웨이 endpoint (이것이 있으면 사내 게이트웨이 모드)
     PGPT_API_KEY         게이트웨이 키
     PGPT_CHAT_MODEL      채팅 모델 slug (없으면 LLM_MODEL / 기본값)
     PGPT_EMBEDDING_BASE_URL  임베딩 endpoint — **따로 준다**
@@ -25,10 +25,10 @@ AI 를 부르는 자리가 **여섯 갈래**인데, 갈래마다 설정 이름�
 한다. 채팅만 옮기고 임베딩을 잊으면 런타임에 404 로 깨지던 것이, 이제 켜는
 순간 진단에 뜬다.
 
-## OPENAI_* 보다 P-GPT 가 이긴다
+## OPENAI_* 보다 사내 게이트웨이 가 이긴다
 
 `PGPT_BASE_URL` 이 있으면 `OPENAI_BASE_URL` 을 덮는다. 반대로 했다면, 이미
-`OPENAI_BASE_URL` 이 있는 배포에서 P-GPT 를 켜도 **아무 일도 안 일어나면서
+`OPENAI_BASE_URL` 이 있는 배포에서 사내 게이트웨이 를 켜도 **아무 일도 안 일어나면서
 켜진 것처럼 보인다.** 덮었다는 사실은 `describe()` 의 ``overrides`` 에 남는다.
 
 ## 옮겨지지 않는 갈래 — **2026-10-27 기준 0개**
@@ -72,7 +72,7 @@ PATH_OPEN_PENCIL = "open-pencil-aichat"
 
 
 def base_url() -> str | None:
-    """게이트웨이 endpoint. 이 값이 P-GPT 모드의 스위치다."""
+    """게이트웨이 endpoint. 이 값이 사내 게이트웨이 모드의 스위치다."""
     return env_str("PGPT_BASE_URL", default=None)
 
 
@@ -89,7 +89,7 @@ def chat_model() -> str | None:
 
 
 def chat_overrides() -> dict[str, Any]:
-    """`llm.py` 가 `ChatOpenAI` 에 얹을 인자. P-GPT 모드가 아니면 빈 dict.
+    """`llm.py` 가 `ChatOpenAI` 에 얹을 인자. 사내 게이트웨이 모드가 아니면 빈 dict.
 
     호출부는 이것을 **먼저** 깔고 그 위에 자기 인자를 얹는다 — 호출 시점에
     명시한 값이 설정보다 세다.
@@ -127,7 +127,7 @@ def embedding_model() -> str | None:
 
 
 def _overridden_keys() -> list[str]:
-    """P-GPT 가 덮은 기존 설정. 덮은 줄 모르면 원인을 못 찾는다."""
+    """사내 게이트웨이 가 덮은 기존 설정. 덮은 줄 모르면 원인을 못 찾는다."""
     if not enabled():
         return []
     names = []
@@ -144,7 +144,7 @@ def describe() -> dict[str, Any]:
     ``status``:
 
         routed       이 설정으로 게이트웨이를 본다
-        default      P-GPT 가 꺼져 있다 — 기존 OPENAI_* 로 간다
+        default      사내 게이트웨이 가 꺼져 있다 — 기존 OPENAI_* 로 간다
         config-only  우리 코드가 아니라 그쪽 설정 파일로 옮긴다
         direct       게이트웨이를 지나지 않고 공급자에 바로 간다(Claude Code → Anthropic)
         unroutable   이 키로는 안 움직인다 — 납품 항목
@@ -153,7 +153,7 @@ def describe() -> dict[str, Any]:
     ``None`` 은 서버가 모른다는 뜻이다(Claude Code 는 **화면 빌드**가 정한다 —
     서버 판 web 은 VITE_DISABLE_CLAUDE_TERMINAL=1 로 굽고, lite 는 쓴다).
     2026-11-18: 예전엔 Claude Code 를 늘 "안 씀" 으로 적었는데 lite 에서는 틀린 말이었고,
-    pdf2bpmn 은 포스코 웹 판 compose 에서 빠졌는데도(11-11) "이 PC 안 컨테이너가 돈다" 고 적었다.
+    pdf2bpmn 은 웹 판 compose 에서 빠졌는데도(11-11) "이 PC 안 컨테이너가 돈다" 고 적었다.
 
     ``note`` 는 **운영자용 설명**이다(환경변수 이름 등). 화면은 "자세히" 안에만 둔다.
 
@@ -208,7 +208,7 @@ def describe() -> dict[str, Any]:
             # 그 안의 추출기도 이제 같은 손잡이를 따라간다(compose 가 PGPT_* 를
             # 넘기고 `facade.py` 가 값이 있을 때만 바꾼다).
             "status": "routed" if on else "default",
-            # 주소가 없으면 이 배포에 pdf2bpmn 이 없다(포스코 웹 판은 11-11 에 compose 에서 뺐다).
+            # 주소가 없으면 이 배포에 pdf2bpmn 이 없다(웹 판은 11-11 에 compose 에서 뺐다).
             "shipped": bool(env_str("PDF2BPMN_FACADE_URL", default=None)),
             "target": env_str("PDF2BPMN_FACADE_URL", default=None),
             "note": (

@@ -7,12 +7,14 @@ import { shouldAskProjectHome } from '@/app/codeEntry'
 import { computed, onMounted, ref } from 'vue'
 import { useThemeStore } from '@/app/theme.store'
 import { useSessionStore } from '@/features/desktop-launcher/stores/session-store.js'
-import { LEGACY_FEATURES, legacyFeature, openLegacyFeature } from '@/features/analysis/legacyNav'
-import { visibleTabs } from '@/app/customer'
+import { LEGACY_FEATURES, filterLegacyFeatures, legacyFeature, openLegacyFeature } from '@/features/analysis/legacyNav'
+import { customer, visibleTabs } from '@/app/customer'
 import { FIGMA_VISIBLE } from '@/app/featureVisibility'
 import { useRuntimeStore } from '@/features/runtime-status/runtime.store.js'
 import { detectShellTabs, railTabTarget, wantsInPlace } from './railTabs'
 
+// 고객이 감춘 레거시 메뉴는 레일에 안 그린다(분석기에도 같은 값을 넘긴다 — AnalysisPanel)
+const legacyItems = filterLegacyFeatures(LEGACY_FEATURES, customer.legacy.hiddenFeatures)
 const props = defineProps({
   activeTab: { type: String, default: 'Proposals' },
 })
@@ -33,7 +35,7 @@ const ITEMS = [
   { tab: 'Template', label: '템플릿', icon: 'Template' },
   { tab: 'Legacy', label: '레거시', icon: 'Legacy' },
 ]
-// 고객 확장이 감춘 화면은 뺀다(포스코: Proposals·Code — 사내망에 claude CLI 가 없다).
+// 고객 확장이 감춘 화면은 뺀다(예: Proposals·Code — 사내망에 claude CLI 가 없다).
 const shownTabs = new Set(visibleTabs(ITEMS.map((it) => it.tab)))
 const visibleItems = ITEMS.filter((it) => shownTabs.has(it.tab))
 
@@ -71,7 +73,7 @@ function isActive(tab) {
 
 const isLegacy = computed(() => props.activeTab === 'Legacy')
 // 데스크톱 셸은 레거시를 **따로 탭**으로 열어 그 탭의 레일을 레거시 메뉴로만 채운다(돌아갈 곳은 다른 탭).
-// 웹 판(포스코 등)에는 셸 탭이 없다 — 레일이 레거시 메뉴로만 바뀌면 다른 화면으로 돌아갈 길이 없어진다.
+// 웹 판(고객 판 등)에는 셸 탭이 없다 — 레일이 레거시 메뉴로만 바뀌면 다른 화면으로 돌아갈 길이 없어진다.
 // 그래서 웹에서는 앱 화면 목록을 그대로 두고, 레거시 아래에 그 메뉴를 붙인다(통합 P4).
 //
 // "셸 탭이 있다" 는 **lite 프로필의 탭 창**일 때만이다(railTabs.js). enterprise 도 preload 가 같아
@@ -114,7 +116,7 @@ const graphLabel = computed(() => session.graph || (session.isDesktop ? '—' : 
     </div>
     <div v-if="legacyOnlyRail" class="rail__items" aria-label="레거시">
       <button
-        v-for="f in LEGACY_FEATURES"
+        v-for="f in legacyItems"
         :key="f.id"
         class="rail__item"
         :class="{ 'is-active': legacyFeature === f.id }"
@@ -141,7 +143,7 @@ const graphLabel = computed(() => session.graph || (session.isDesktop ? '—' : 
       <!-- 웹 판: 레거시 화면일 때 그 메뉴를 레일 안에 붙인다 -->
       <div v-if="isLegacy" class="rail__sub" aria-label="레거시">
         <button
-          v-for="f in LEGACY_FEATURES"
+          v-for="f in legacyItems"
           :key="f.id"
           class="rail__item rail__item--sub"
           :class="{ 'is-active': legacyFeature === f.id }"
@@ -159,7 +161,7 @@ const graphLabel = computed(() => session.graph || (session.isDesktop ? '—' : 
         <span class="rail__dot"></span>
         <span class="rail__graph">{{ graphLabel }}</span>
       </div>
-      <!-- Figma 가 꺼진 서버(포스코)에서는 단추부터 없다 — featureVisibility FIGMA_VISIBLE -->
+      <!-- Figma 가 꺼진 서버(고객 서버)에서는 단추부터 없다 — featureVisibility FIGMA_VISIBLE -->
       <button v-if="FIGMA_VISIBLE" class="rail__btn" title="Figma 연동" @click="openEv('robo:open-figma')">
         <svg class="rail__ic" viewBox="0 0 24 24" aria-hidden="true" v-html="ICONS.figma"></svg>
       </button>

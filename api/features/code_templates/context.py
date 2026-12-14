@@ -99,7 +99,7 @@ def build_context(session_id: str, *, service_id: str) -> dict[str, Any]:
     """세션 하나의 렌더 컨텍스트.
 
     `service_id` 는 자바 패키지의 한 마디가 된다
-    (`com.poscodx.<serviceId>.<boundedContext>`). 호출자가 정한다 — 기본값은
+    (`com.example.<serviceId>.<boundedContext>`). 호출자가 정한다 — 기본값은
     세션 이름이지만 사용자가 바꿀 수 있어야 하므로 여기서 추측하지 않는다.
     """
     trees = fetch_session_trees(session_id)
