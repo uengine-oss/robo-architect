@@ -90,8 +90,16 @@ async def create_project(request: Request, body: dict = Body(...)) -> dict:
 
 @router.post("/adopt")
 async def adopt(request: Request, body: dict = Body(...)) -> dict:
-    """이미 있는 graph 를 프로젝트로 올린다. 전환 전 데이터를 목록에 넣는 길이다."""
-    uid = _uid(request)
+    """이미 있는 graph 를 프로젝트로 올린다. 전환 전 데이터를 목록에 넣는 길이다.
+
+    **관리자만** 부른다 — 중앙 authority(`api/authority.py`)와 같은 규칙이다. 예전에는
+    authority 를 거치지 않는 배치(데스크톱 · 단일 서버 · 개발)에서 이 경로가 검사 없이
+    열려 있어, 로그인한 누구나 남의 graph 를 자기 것으로 올릴 수 있었다(2026-12-14 동적
+    점검). 이미 주인이 있는 graph 는 관리자라도 `store.adopt_graph` 가 거부한다.
+    """
+    from api.features.accounts.guard import require_admin  # 순환 import 를 피해 늦게
+
+    uid = require_admin(request)
     store.ensure_schema()
     payload = body or {}
     project = _guard(store.adopt_graph, payload.get("graph", ""), payload.get("name", ""), uid,

@@ -45,7 +45,9 @@ _TRUE = ("1", "true", "yes", "on")
 # `{"status":"healthy","neo4j":"connected"}` 가 바로 그날 아침 그래프 주소가 틀린
 # 것을 잡아야 했던 값이다(done14 §273). 납품 자세에서는 **그래프가 죽어도 초록**이었다.
 _OPEN_EXACT = frozenset({
-    "/api/health", "/docs", "/redoc", "/openapi.json", "/favicon.ico",
+    # API 문서(/docs · /redoc · /openapi.json)는 열지 않는다 — 기본으로 꺼져 있고(main.py
+    # ROBO_API_DOCS), 켰을 때도 로그인 뒤에만 보인다(2026-12-14 동적 점검 A-015).
+    "/api/health", "/favicon.ico",
     "/api/auth/provider", "/api/auth/sso/init", "/api/auth/sso/valid",
     "/api/auth/dev-login", "/api/auth/me",
     "/api/auth/figma-exchange",

@@ -23,6 +23,9 @@ server {
     server_name _;
     server_tokens off;
 
+    # 보안 응답 헤더(2026-12-14 동적 점검) — add_header 를 쓰는 location 에도 다시 넣는다.
+    include /etc/nginx/snippets/security-headers.conf;
+
     ${ROBO_RESOLVER_DIRECTIVE}
 
     root /usr/share/nginx/html;
@@ -67,6 +70,7 @@ server {
     location = /analyzer/assets/remoteEntry.js {
         try_files $uri =404;
         add_header Cache-Control "no-cache";
+        include /etc/nginx/snippets/security-headers.conf;
     }
 
     # 해시가 붙은 빌드 자산 — 오래 둔다.
@@ -74,6 +78,7 @@ server {
         try_files $uri =404;
         expires 30d;
         add_header Cache-Control "public, immutable";
+        include /etc/nginx/snippets/security-headers.conf;
     }
 
     location /analyzer/ {
@@ -84,5 +89,6 @@ server {
     location / {
         try_files $uri $uri/ /index.html;
         add_header Cache-Control "no-cache";
+        include /etc/nginx/snippets/security-headers.conf;
     }
 }

@@ -98,21 +98,38 @@ def callback_allowlist() -> list[str]:
     return env_list("AUTH_CALLBACK_ALLOWLIST", default=[])
 
 
+def _origin_of(url: str) -> tuple[str, str, int] | None:
+    """(scheme, host, port) — 비교할 수 있는 모양으로. 이상한 URL 은 None.
+
+    `netloc` 문자열을 그대로 비교하면 `http://host:8080.evil.com` 처럼 **포트 자리에
+    글자를 붙인** 주소가 앞부분만 맞아 통과했다(2026-12-14 동적 점검). 포트를 숫자로
+    읽어 보고, 계정 칸(`user@host`)이 붙은 주소도 받지 않는다.
+    """
+    try:
+        parsed = urlparse(url)
+        port = parsed.port
+    except ValueError:
+        return None
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        return None
+    if parsed.username is not None or parsed.password is not None:
+        return None
+    if port is None:
+        port = 443 if parsed.scheme == "https" else 80
+    return parsed.scheme, parsed.hostname.lower(), port
+
+
 def is_allowed_callback(url: str) -> bool:
     """콜백 URL 이 허용 Origin 에 속하는지 검사한다."""
     if not url:
         return False
-    try:
-        parsed = urlparse(url)
-    except ValueError:
-        return False
-    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+    origin = _origin_of(url)
+    if origin is None:
         return False
 
     allow = callback_allowlist()
     if not allow:
         # 설정이 없으면 로컬 개발만 허용한다 — 기본값이 열려 있으면 안 된다.
-        return parsed.hostname in ("localhost", "127.0.0.1", "::1")
+        return origin[1] in ("localhost", "127.0.0.1", "::1")
 
-    origin = f"{parsed.scheme}://{parsed.netloc}"
-    return any(origin == entry.rstrip("/") for entry in allow)
+    return any(origin == _origin_of(entry.rstrip("/")) for entry in allow)
