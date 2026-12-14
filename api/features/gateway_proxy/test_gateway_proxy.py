@@ -111,7 +111,7 @@ def test_unreachable_gateway_is_502(monkeypatch, client):
     monkeypatch.setattr(mod, "httpx", types.SimpleNamespace(
         AsyncClient=lambda **kw: httpx.AsyncClient(transport=transport, **kw),
         Timeout=httpx.Timeout, HTTPError=httpx.HTTPError))
-    assert client.get("/api/gateway/robo/graph").status_code == 502
+    assert client.get("/api/gateway/robo/graph", headers={"X-Neo4j-Database": "p_mine_a"}).status_code == 502
 
 
 def test_drops_browser_origin_so_gateway_cors_does_not_403(client, seen):
@@ -122,3 +122,25 @@ def test_drops_browser_origin_so_gateway_cors_does_not_403(client, seen):
                              "Content-Type": "multipart/form-data; boundary=b"})
     assert r.status_code == 200
     assert "origin" not in {k.lower() for k in seen[-1].headers.keys()}
+
+
+# 2026-12-14 동적 점검: 헤더 없는 요청이 공용 분석 graph 로 가서 누구나 지울 수 있었다.
+def test_headerless_write_is_refused_even_for_admin(client, monkeypatch, seen):
+    monkeypatch.setattr(mod, "_is_admin", lambda request: True)
+    r = client.delete("/api/gateway/robo/delete/")
+    assert r.status_code == 403
+    assert seen == []
+
+
+def test_headerless_read_needs_admin(client, monkeypatch, seen):
+    monkeypatch.setattr(mod, "_is_admin", lambda request: False)
+    assert client.get("/api/gateway/robo/graph").status_code == 403
+    assert seen == []
+    monkeypatch.setattr(mod, "_is_admin", lambda request: True)
+    assert client.get("/api/gateway/robo/graph").status_code == 200
+
+
+def test_headerless_without_identity_is_refused_in_central_mode(client, monkeypatch, seen):
+    monkeypatch.setattr(mod, "request_uid", lambda request: "")
+    assert client.get("/api/gateway/robo/graph").status_code == 403
+    assert seen == []
