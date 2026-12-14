@@ -223,11 +223,19 @@ def adopt_graph(graph: str, name: str, owner_uid: str,
     전환 전부터 쓰던 `robo` 같은 graph 를 목록에 올리기 위한 길이다. **graph 를
     만들지 않는다** — 없는 이름을 주면 거부한다. 안 그러면 오타로 빈 프로젝트가
     생기고, 그건 지금 런처가 가진 문제와 같다.
+
+    **이미 주인이 있는 graph 는 받지 않는다**(2026-12-14 동적 점검). 예전에는 등록된
+    프로젝트에도 다시 adopt 가 되어, 부르는 사람이 admin 등급을 받고 `ownerUid` 를
+    덮어썼다 — 남의 프로젝트를 통째로 가져가는 길이었다. 남의 프로젝트의 분석 graph
+    (`analyzerGraph`)도 같은 이유로 막는다. 옮길 것은 **목록에 없는 옛 graph** 뿐이다.
     """
     if not _GRAPH_NAME.match(graph or ""):
         raise ValueError("graph 이름이 형식에 맞지 않는다")
     if not graph_exists(graph):
         raise ValueError(f"그런 graph 가 없다: {graph}")
+    _refuse_if_owned(graph)
+    if analyzer_graph:
+        _refuse_if_owned(analyzer_graph)
     role = roles.ensure_role(owner_uid)
     if analyzer_graph and not graph_exists(analyzer_graph):
         raise ValueError(f"그런 graph 가 없다: {analyzer_graph}")
@@ -240,12 +248,24 @@ def adopt_graph(graph: str, name: str, owner_uid: str,
     with pg.connection() as conn:
         with conn.cursor() as cur:
             engine.grant(cur, role, "admin", graph)
+            # 덮어쓰지 않는다 — 위 확인과 이 줄 사이에 누가 먼저 등록하면 여기서 실패하고
+            # 같은 트랜잭션의 grant 도 함께 되돌아간다.
             cur.execute(
-                "INSERT INTO public.app_projects (graph, value) VALUES (%s, %s::jsonb) "
-                "ON CONFLICT (graph) DO UPDATE SET value = EXCLUDED.value, updated_at = now()",
+                "INSERT INTO public.app_projects (graph, value) VALUES (%s, %s::jsonb)",
                 (graph, json.dumps(value, ensure_ascii=False)),
             )
     return {"graph": graph, **value, "level": "admin"}
+
+
+def _refuse_if_owned(graph: str) -> None:
+    """이 graph 가 이미 어떤 프로젝트의 설계 · 분석 graph 이면 거부한다."""
+    rows = pg.query(
+        "SELECT graph FROM public.app_projects "
+        "WHERE graph = %s OR value->>'analyzerGraph' = %s LIMIT 1",
+        (graph, graph),
+    )
+    if rows:
+        raise ValueError(f"이미 프로젝트에 속한 graph 다: {graph}")
 
 
 SERVICE_NAME_MAX = 80
