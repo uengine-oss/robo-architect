@@ -611,6 +611,9 @@ export const useRequirementsStore = defineStore('requirements', () => {
   }
 
   async function startClarification(scopeType, scopeId) {
+    // 새 범위가 거절돼도 앞 범위의 질문이 남아 보이지 않게 먼저 비운다.
+    _closeClarificationStream()
+    clarificationSession.value = null
     clarificationError.value = null
     clarificationSummary.value = null
     clarificationProposal.value = null

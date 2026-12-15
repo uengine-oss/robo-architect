@@ -37,6 +37,7 @@ from api.features.requirements.clarification_contracts import (
     CoverageRow,
     CoverageStatus,
 )
+from api.platform.neo4j import current_graph_key
 from api.platform.observability.smart_logger import SmartLogger
 
 COVERAGE_PROPERTY = "clarificationCoverage"
@@ -111,13 +112,17 @@ class ScopeCoverage:
         )
 
 
-# Cache keyed by `{scopeType}:{scopeId}` — 그래프에 못 닿을 때의 저장소.
-_COVERAGE: dict[str, ScopeCoverage] = {}
+# (프로젝트 그래프, `{scopeType}:{scopeId}`) → coverage. 그래프에 못 닿을 때의 저장소.
+_COVERAGE: dict[tuple[str, str], ScopeCoverage] = {}
 _LOCK = threading.Lock()
 
 
 def _key(scope_type: str, scope_id: str) -> str:
     return f"{scope_type}:{scope_id}"
+
+
+def _memory_key(scope_type: str, scope_id: str) -> tuple[str, str]:
+    return current_graph_key(), _key(scope_type, scope_id)
 
 
 def _node_label(scope_type: str, scope_id: str) -> Optional[str]:
@@ -203,12 +208,12 @@ def _try_graph(op: str, fn: Callable[[], object]):
 def _load(scope_type: str, scope_id: str) -> Optional[ScopeCoverage]:
     got = _try_graph("load", lambda: _GRAPH.load(scope_type, scope_id))  # type: ignore[union-attr]
     if got is _MISSING:
-        return _COVERAGE.get(_key(scope_type, scope_id))
+        return _COVERAGE.get(_memory_key(scope_type, scope_id))
     return got  # type: ignore[return-value]
 
 
 def _save(cov: ScopeCoverage) -> None:
-    _COVERAGE[_key(cov.scopeType, cov.scopeId)] = cov
+    _COVERAGE[_memory_key(cov.scopeType, cov.scopeId)] = cov
     _try_graph("save", lambda: _GRAPH.save(cov))  # type: ignore[union-attr]
 
 
@@ -267,5 +272,5 @@ def mark_resolved(scope_type: str, scope_id: str, category: AmbiguityCategory) -
 
 def clear_scope(scope_type: str, scope_id: str) -> None:
     with _LOCK:
-        _COVERAGE.pop(_key(scope_type, scope_id), None)
+        _COVERAGE.pop(_memory_key(scope_type, scope_id), None)
         _try_graph("clear", lambda: _GRAPH.clear(scope_type, scope_id))  # type: ignore[union-attr]
