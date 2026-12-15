@@ -82,6 +82,7 @@
   },
   "overrides": {
     "dompurify": "^3.5.0",
+    "image-size": "^2.0.3",
     "undici": "^6.29.1",
     "zod": "^4.6.6",
     "docx": {

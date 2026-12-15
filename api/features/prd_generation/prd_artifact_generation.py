@@ -2959,7 +2959,7 @@ EXPOSE 8000
 CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
 """
     if config.framework in [Framework.NESTJS, Framework.EXPRESS]:
-        return """FROM node:18-alpine
+        return """FROM node:22.24.0-alpine
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci

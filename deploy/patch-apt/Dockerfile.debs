@@ -1,0 +1,26 @@
+# syntax=docker/dockerfile:1
+# 이미 낸 이미지(패키지 관리자를 뺀 판)에 배포판이 새로 낸 고친 꾸러미만 얹는다(2026-12-15 · tar · gcc-14).
+# 앱 파일은 건드리지 않는다. 이미지의 dpkg 목록을 우분투 단계로 가져가 올릴 것만 내려받고,
+# 본 이미지에서는 dpkg 로 깔기만 한다 — apt 가 다시 들어가지 않는다. ubuntu 24.04 기반 이미지 전용.
+#
+#   docker build -f deploy/patch-apt/Dockerfile.debs --build-arg BASE=uengine/robo-posco-catalog:01n -t … deploy/patch-apt
+ARG BASE
+FROM ${BASE} AS base
+
+FROM ubuntu:24.04 AS debs
+COPY --from=base /var/lib/dpkg/status /var/lib/dpkg/status
+RUN set -eux; \
+    apt-get update -qq; \
+    apt-get -s upgrade | awk '/^Inst /{print $2, $3, $4}'; \
+    apt-get upgrade -y -qq --no-install-recommends --download-only; \
+    mkdir /debs; cp /var/cache/apt/archives/*.deb /debs/; ls -1 /debs
+
+FROM ${BASE}
+USER root
+RUN --mount=type=bind,from=debs,source=/debs,target=/debs \
+    set -eux; \
+    DEBIAN_FRONTEND=noninteractive dpkg -i /debs/*.deb; \
+    test -z "$(dpkg --audit)"; \
+    rm -f /var/log/dpkg.log /var/lib/dpkg/*-old
+ARG RUN_USER=root
+USER ${RUN_USER}
