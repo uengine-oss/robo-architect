@@ -87,8 +87,9 @@ async function startClarificationHere() {
   if (isCurrentSession.value) return
   try {
     await store.startClarification('user_story', props.userStory.id)
-  } catch (e) {
-    window.alert(`명확화 시작 실패: ${e?.message || e}`)
+  } catch {
+    // 사유는 명확화 패널이 clarificationError 로 보여 준다. 표시가 붙은 이야기는 이 탭이
+    // 저절로 열리므로, 읽기 등급 사용자에게 열 때마다 알림창을 띄우지 않는다.
   }
 }
 

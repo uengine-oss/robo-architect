@@ -1,6 +1,7 @@
 """In-memory clarification session store + state machine (030).
 
-Process-local store keyed by `sessionId`. Same lifecycle pattern as the
+Process-local store keyed by `sessionId`; every session belongs to the project
+graph it was started on and is invisible from any other graph. Same lifecycle pattern as the
 impact-report `_REPORTS` dict and the ingestion session — the graph remains
 the source of truth; this holds only the volatile session state (queue,
 current index, replayable SSE buffer).
@@ -30,6 +31,7 @@ from api.features.requirements.clarification_contracts import (
     SessionStatus,
     UserStorySnapshot,
 )
+from api.platform.neo4j import current_graph_key
 
 
 def _utcnow() -> str:
@@ -41,6 +43,7 @@ class ClarificationSession:
 
     def __init__(self, scope: ClarificationScope, snapshots: dict[str, UserStorySnapshot]):
         self.session_id: str = str(uuid.uuid4())
+        self.graph_key: str = current_graph_key()
         self.scope: ClarificationScope = scope
         self.status: SessionStatus = SessionStatus.analyzing
         self.questions: list[ClarificationQuestionDTO] = []
@@ -213,11 +216,12 @@ def _scope_key(scope: ClarificationScope) -> str:
 
 
 def active_session_for_scope(scope: ClarificationScope) -> Optional[ClarificationSession]:
-    """Return the currently in-flight session for a scope, if any (FR-016)."""
+    """Return the in-flight session for a scope of the current project, if any (FR-016)."""
     key = _scope_key(scope)
+    graph = current_graph_key()
     with _STORE_LOCK:
         for sess in _SESSIONS.values():
-            if _scope_key(sess.scope) == key and sess.status in (
+            if sess.graph_key == graph and _scope_key(sess.scope) == key and sess.status in (
                 SessionStatus.analyzing,
                 SessionStatus.awaiting_answers,
                 SessionStatus.encoding,
@@ -242,13 +246,12 @@ def create_session(
 
 
 def get_session(session_id: str) -> Optional[ClarificationSession]:
+    """세션 조회. 다른 프로젝트의 세션은 없는 것으로 본다(라우트에서 404)."""
     with _STORE_LOCK:
-        return _SESSIONS.get(session_id)
-
-
-def all_sessions() -> list[ClarificationSession]:
-    with _STORE_LOCK:
-        return list(_SESSIONS.values())
+        sess = _SESSIONS.get(session_id)
+    if sess is None or sess.graph_key != current_graph_key():
+        return None
+    return sess
 
 
 class ScopeSessionExistsError(Exception):

@@ -47,7 +47,9 @@ from api.features.requirements.clarification_agent.clarification_log import (
     read_scope_log,
 )
 from api.features.requirements.clarification_agent.clarification_session import (
+    ClarificationSession,
     ScopeSessionExistsError,
+    active_session_for_scope,
     create_session,
     get_session,
 )
@@ -79,6 +81,7 @@ from api.features.requirements.clarification_contracts import (
     ScopeType,
     StartSessionRequest,
 )
+from api.features.projects.access import require_write
 from api.features.requirements.impact_hook import create_report, run_impact_analysis
 from api.features.requirements.tree_service import build_requirements_tree
 from api.platform.observability.request_logging import http_context
@@ -207,6 +210,13 @@ async def start_clarification_session(
         scopeType=req.scopeType, scopeId=req.scopeId, scopeName=scope_name
     )
 
+    # 진행 중인 세션을 이어 보는 것은 읽기 등급도 된다. 새 스캔은 LLM 비용이 들고
+    # 그래프에 표시를 남기므로 쓰기 등급만.
+    active = active_session_for_scope(scope)
+    if active is not None:
+        return active.to_dto()
+    require_write(request)
+
     snapshots = {}
     for node in user_story_nodes:
         snapshots[node.id] = _snapshot_from_node(node)
@@ -243,17 +253,15 @@ async def start_clarification_session(
     )
 
     background.add_task(
-        _run_scan_background, sess.session_id, user_story_nodes
+        _run_scan_background, sess, user_story_nodes
     )
 
     return sess.to_dto()
 
 
-def _run_scan_background(session_id: str, user_story_nodes: list) -> None:
+def _run_scan_background(sess: ClarificationSession, user_story_nodes: list) -> None:
     """Background-task body: run the deep agent and store the queue."""
-    sess = get_session(session_id)
-    if sess is None:
-        return
+    session_id = sess.session_id
     try:
         requirements = [
             RequirementForScan(
@@ -346,10 +354,7 @@ async def stream_clarification(session_id: str) -> StreamingResponse:
     async def _gen():
         last_index = 0
         for _ in range(240):  # ~120s cap on the live tail (deep-agent worst case)
-            current = get_session(session_id)
-            if current is None:
-                break
-            events = current.snapshot_events()
+            events = sess.snapshot_events()
             new_events = events[last_index:]
             for event in new_events:
                 yield f"data: {json.dumps(event.model_dump())}\n\n"
@@ -363,7 +368,7 @@ async def stream_clarification(session_id: str) -> StreamingResponse:
                 # client; then break.
                 await asyncio.sleep(0.25)
                 break
-            await current.wait_for_event()
+            await sess.wait_for_event()
 
     return StreamingResponse(_gen(), media_type="text/event-stream")
 
@@ -404,6 +409,7 @@ async def answer_clarification(
 ) -> RequirementEditProposal:
     """Submit an answer; returns an encoded edit proposal — graph not yet
     mutated. `mode=skip` returns an empty proposal and advances the queue."""
+    require_write(request)
     sess = get_session(session_id)
     if sess is None:
         raise HTTPException(status_code=404, detail="session_not_found")
@@ -546,6 +552,7 @@ async def apply_clarification(
     """Apply the encoded edits for a question. Re-uses the user-story edit
     path so optimistic locking, no-op detection, and impact analysis are
     inherited."""
+    require_write(request)
     sess = get_session(session_id)
     if sess is None:
         raise HTTPException(status_code=404, detail="session_not_found")
@@ -727,6 +734,7 @@ async def end_clarification_session(
     session_id: str, request: Request
 ) -> ClarificationSummaryDTO:
     """Finalize a session (applied answers retained, unanswered untouched)."""
+    require_write(request)
     sess = get_session(session_id)
     if sess is None:
         raise HTTPException(status_code=404, detail="session_not_found")
@@ -782,6 +790,7 @@ async def revert_clarification_change(
     background: BackgroundTasks,
 ) -> ClarificationSummaryDTO:
     """Restore a single requirement to its pre-session snapshot."""
+    require_write(request)
     sess = get_session(session_id)
     if sess is None:
         raise HTTPException(status_code=404, detail="session_not_found")
@@ -897,6 +906,7 @@ async def discard_clarification_session(
     session_id: str, request: Request
 ) -> ClarificationSessionDTO:
     """Discard an in-progress session — applied answers stay in the graph."""
+    require_write(request)
     sess = get_session(session_id)
     if sess is None:
         raise HTTPException(status_code=404, detail="session_not_found")

@@ -151,6 +151,19 @@ def _driver_for(uri: str, user: str, password: str) -> Driver:
     return driver
 
 
+def current_graph_key() -> str:
+    """지금 요청이 보는 프로젝트 그래프를 가리키는 값.
+
+    메모리에 두는 세션·캐시는 이 값을 키에 넣어야 한다. 노드 id(US-005 등)는
+    프로젝트마다 다시 1번부터 매겨져, id 만으로 묶으면 다른 프로젝트 것이 나온다.
+    그래프를 고르는 순서는 `get_session` 과 같다.
+    """
+    override = get_override()
+    if override is not None:
+        return f"{override.uri}|{override.database or NEO4J_DATABASE or ''}"
+    return f"{NEO4J_URI}|{NEO4J_DATABASE or ''}"
+
+
 def get_session(database: str | None = None):
     """Get a Neo4j session.
 

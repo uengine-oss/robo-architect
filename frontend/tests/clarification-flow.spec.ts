@@ -322,3 +322,29 @@ test('Requirements clarification: select → tab → scan → answer → apply',
   await expect(clarifTab.locator('.tab-badge')).toHaveCount(0, { timeout: 5_000 })
   await page.screenshot({ path: SHOT('05-after-apply.png'), fullPage: false })
 })
+
+test('거절된 이야기의 탭에는 사유만 나오고 앞 이야기의 질문이 남지 않는다', async ({ page }) => {
+  await mockBackend(page)
+  const denied = '읽기 권한으로는 편집할 수 없습니다.'
+  await page.route('**/api/requirements/clarification/sessions', (r) => {
+    if (r.request().postDataJSON().scopeId === 'us-fast') r.fulfill({ json: SESSION_INITIAL })
+    else r.fulfill({ status: 403, json: { detail: denied } })
+  })
+  const dialogs: string[] = []
+  page.on('dialog', (d) => { dialogs.push(d.message()); d.dismiss() })
+
+  await page.goto('/')
+  await gotoView(page, '요구사항')
+  await expandTreeNode(page, 'Order')
+  await expandTreeNode(page, '주문 검색')
+
+  await page.locator('.tree-node--us', { hasText: '주문을 빠르게 검색하고 싶다' }).locator('.us-row').first().click()
+  await expect(page.locator('.cp-question')).toContainText('빠르게', { timeout: 10_000 })
+
+  await page.locator('.tree-node--us', { hasText: '4개 필터로 검색한다' }).locator('.us-row').first().click()
+  await page.locator('.us-tabs').getByRole('button', { name: /명확화/ }).click()
+
+  await expect(page.locator('.cp-error')).toContainText(denied)
+  await expect(page.locator('.cp-question')).toHaveCount(0)
+  expect(dialogs).toEqual([])
+})

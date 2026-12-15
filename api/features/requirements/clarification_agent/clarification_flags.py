@@ -31,6 +31,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from typing import Callable, Optional
 
+from api.platform.neo4j import current_graph_key
 from api.platform.observability.smart_logger import SmartLogger
 
 FLAG_PROPERTY = "clarificationFlag"
@@ -83,8 +84,13 @@ class FlagInfo:
         )
 
 
-_FLAGS: dict[str, FlagInfo] = {}
+# 프로젝트 그래프 → {UserStory id → FlagInfo}. 그래프에 못 닿을 때만 읽는다.
+_FLAGS: dict[str, dict[str, FlagInfo]] = {}
 _LOCK = threading.Lock()
+
+
+def _memory() -> dict[str, FlagInfo]:
+    return _FLAGS.setdefault(current_graph_key(), {})
 
 
 # ── 그래프 저장소 ────────────────────────────────────────────────────────
@@ -152,7 +158,7 @@ def _current() -> dict[str, FlagInfo]:
     loaded = _try_graph("load", lambda: _GRAPH.load_all())  # type: ignore[union-attr]
     if loaded is not None:
         return loaded  # type: ignore[return-value]
-    return dict(_FLAGS)
+    return dict(_memory())
 
 
 def record_flags(
@@ -199,7 +205,7 @@ def record_flags(
                 )
         if not touched:
             return
-        _FLAGS.update(touched)
+        _memory().update(touched)
         infos = list(touched.values())
         _try_graph("write", lambda: _GRAPH.write(infos))  # type: ignore[union-attr]
 
@@ -207,7 +213,7 @@ def record_flags(
 def clear_flag(user_story_id: str) -> None:
     """Drop the pending-clarification marker for one UserStory."""
     with _LOCK:
-        _FLAGS.pop(user_story_id, None)
+        _memory().pop(user_story_id, None)
         _try_graph("clear", lambda: _GRAPH.clear([user_story_id]))  # type: ignore[union-attr]
 
 
@@ -216,9 +222,9 @@ def clear_session_flags(session_id: str) -> None:
     with _LOCK:
         current = _current()
         ids = {u for u, f in current.items() if f.sessionId == session_id}
-        ids |= {u for u, f in _FLAGS.items() if f.sessionId == session_id}
+        ids |= {u for u, f in _memory().items() if f.sessionId == session_id}
         for us_id in ids:
-            _FLAGS.pop(us_id, None)
+            _memory().pop(us_id, None)
         if ids:
             _try_graph("clear", lambda: _GRAPH.clear(sorted(ids)))  # type: ignore[union-attr]
 
