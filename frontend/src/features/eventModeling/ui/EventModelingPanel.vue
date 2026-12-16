@@ -482,6 +482,13 @@ function gatewayPolygonPoints(p) {
   return `${left} ${top} ${right} ${bottom}`
 }
 
+// 조건 글자 상자 너비 — 한글은 영문보다 넓어(11px 글꼴 기준 약 11px) 7px 로 셈하면 앞뒤가 잘렸다(12-16)
+function labelBoxW(s) {
+  let w = 0
+  for (const ch of truncateLabel(s)) w += ch.charCodeAt(0) > 0x2e7f ? 11 : 6.5
+  return Math.ceil(w) + 10
+}
+
 function truncateLabel(s, max = 24) {
   if (!s) return ''
   return s.length > max ? s.slice(0, max - 1) + '…' : s
@@ -1322,8 +1329,8 @@ function onCanvasDrop(e) {
               </path>
               <!-- Condition labels at edge midpoint -->
               <g v-for="p in uiFlowPaths" :key="'uiflow-lbl-'+p.id" v-show="p.condition">
-                <rect :x="p.labelX - (Math.min(p.condition.length, 24) * 3.5)" :y="p.labelY - 9"
-                      :width="Math.min(p.condition.length, 24) * 7 + 8" height="14"
+                <rect :x="p.labelX - labelBoxW(p.condition) / 2" :y="p.labelY - 9"
+                      :width="labelBoxW(p.condition)" height="14"
                       rx="3" fill="#ffffff" stroke="#c4c8d0" stroke-width="0.5" opacity="0.95"/>
                 <text :x="p.labelX" :y="p.labelY + 1" text-anchor="middle"
                       fill="#5a6070" font-size="11" font-weight="500" style="pointer-events:none">
