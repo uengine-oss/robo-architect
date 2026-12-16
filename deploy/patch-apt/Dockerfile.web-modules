@@ -1,0 +1,14 @@
+# syntax=docker/dockerfile:1
+# web(nginx:alpine) 에서 설정이 불러오지 않는 nginx 동적 모듈 꾸러미를 뺀다(2026-12-16).
+# xslt · image-filter · njs · geoip · acme 모듈과 그것만 쓰던 라이브러리(libxslt · libxml2 · libgd 등 42개)가 빠진다.
+# 설정에 load_module 이 하나도 없어 동작은 같다. 앱 파일은 건드리지 않는다.
+#
+#   docker build -f deploy/patch-apt/Dockerfile.web-modules --build-arg BASE=uengine/robo-posco-web:01v -t … deploy/patch-apt
+ARG BASE
+FROM ${BASE}
+USER root
+RUN set -eux; \
+    ! grep -rqs "load_module" /etc/nginx; \
+    apk del --no-network nginx-module-xslt nginx-module-image-filter nginx-module-njs nginx-module-geoip nginx-module-acme; \
+    rm -rf /var/cache/apk/*; \
+    nginx -V 2>&1 | head -1
