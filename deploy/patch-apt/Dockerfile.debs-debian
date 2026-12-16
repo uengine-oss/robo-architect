@@ -1,0 +1,26 @@
+# syntax=docker/dockerfile:1
+# Dockerfile.debs 의 Debian 13(trixie) 판 — graph-age(PostgreSQL + AGE) 용(2026-12-16 · shadow DSA-6714-1).
+# 이미 낸 이미지(패키지 관리자를 뺀 판)에 배포판이 새로 낸 고친 꾸러미만 얹는다. 앱 파일은 건드리지 않는다.
+#
+#   docker build -f deploy/patch-apt/Dockerfile.debs-debian --build-arg BASE=uengine/robo-posco-graph-age:01v \
+#     --build-arg RUN_USER=postgres -t … deploy/patch-apt
+ARG BASE
+FROM ${BASE} AS base
+
+FROM debian:trixie AS debs
+COPY --from=base /var/lib/dpkg/status /var/lib/dpkg/status
+RUN set -eux; \
+    apt-get update -qq; \
+    apt-get -s upgrade | awk '/^Inst /{print $2, $3, $4}'; \
+    apt-get upgrade -y -qq --no-install-recommends --download-only; \
+    mkdir /debs; cp /var/cache/apt/archives/*.deb /debs/; ls -1 /debs
+
+FROM ${BASE}
+USER root
+RUN --mount=type=bind,from=debs,source=/debs,target=/debs \
+    set -eux; \
+    DEBIAN_FRONTEND=noninteractive dpkg -i /debs/*.deb; \
+    test -z "$(dpkg --audit)"; \
+    rm -f /var/log/dpkg.log /var/lib/dpkg/*-old
+ARG RUN_USER=root
+USER ${RUN_USER}
