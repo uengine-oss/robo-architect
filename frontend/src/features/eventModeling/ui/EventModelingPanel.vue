@@ -376,12 +376,30 @@ const gatewayPositions = computed(() => {
   return result
 })
 
+// 겹친 흐름 사이 간격(px) — 조건 글자 상자 높이(14)보다 넓게
+const PARALLEL_FLOW_GAP = 18
+// 붙는 자리는 상자 안에서만 움직인다(상자 높이의 40% 까지)
+function clampOff(off, h) {
+  const lim = Math.max(0, (h || 0) * 0.4)
+  return Math.max(-lim, Math.min(lim, off))
+}
+
 // SVG path data for NEXT_UI edges. Returns [{id, d, condition, source, document_excerpt}, ...]
 const uiFlowPaths = computed(() => {
   const edges = store.uiFlowEdges || []
   if (!edges.length) return []
   const out = []
+  // 같은 두 점을 잇는 흐름이 여럿이면(예: 분기의 두 갈래가 같은 화면으로) 선과 조건 글자가
+  // 완전히 겹쳐 하나로 보인다(12-16 예행). 묶음마다 위아래로 벌려 그린다.
+  const pairKey = (e) => [e.source_kind + ':' + e.source_id, e.target_kind + ':' + e.target_id].sort().join('|')
+  const pairTotal = new Map()
+  for (const e of edges) pairTotal.set(pairKey(e), (pairTotal.get(pairKey(e)) || 0) + 1)
+  const pairSeen = new Map()
   for (const e of edges) {
+    const pk = pairKey(e)
+    const pi = pairSeen.get(pk) || 0
+    pairSeen.set(pk, pi + 1)
+    const pOff = (pi - ((pairTotal.get(pk) || 1) - 1) / 2) * PARALLEL_FLOW_GAP
     const sp = endpointPos(e.source_id, e.source_kind)
     const tp = endpointPos(e.target_id, e.target_kind)
     if (!sp || !tp) continue
@@ -393,11 +411,11 @@ const uiFlowPaths = computed(() => {
     const srcRight = tCx >= sCx           // source exits its right side?
     const srcAttach = {
       x: srcRight ? sp.x + sp.w : sp.x,
-      y: sp.y + sp.h / 2,
+      y: sp.y + sp.h / 2 + clampOff(pOff, sp.h),
     }
     const tgtAttach = {
       x: srcRight ? tp.x : tp.x + tp.w,   // target entered from the opposite side
-      y: tp.y + tp.h / 2,
+      y: tp.y + tp.h / 2 + clampOff(pOff, tp.h),
     }
     // Horizontal exit/enter direction: +1 = right, -1 = left.
     const srcDir = srcRight ? 1 : -1
@@ -406,7 +424,7 @@ const uiFlowPaths = computed(() => {
     const bezK = Math.max(40, Math.min(160, Math.abs(tgtAttach.x - srcAttach.x) * 0.5))
     // Label midpoint of the cubic Bezier (control pts share endpoint Y).
     const labelX = (srcAttach.x + tgtAttach.x) / 2 + 0.375 * bezK * (srcDir + tgtDir)
-    const labelY = (srcAttach.y + tgtAttach.y) / 2 - 4
+    const labelY = (srcAttach.y + tgtAttach.y) / 2 - 4 + (pOff - (clampOff(pOff, sp.h) + clampOff(pOff, tp.h)) / 2)
     out.push({
       id: e.id,
       d: curved

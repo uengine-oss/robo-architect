@@ -522,6 +522,9 @@ onMounted(async () => {
     // 망마다 끄는 기능(Figma) — 서버가 늦게 뜨면 provider 와 함께 다시 읽는다
     .then(() => loadServerFeatures())
   loadServerFeatures()
+  // 페이지를 연 때 고른 프로젝트가 없거나 이 서버에 없는 것이면 /api/features 가 403 이라
+  // 망마다 켜는 기능(표준항목 등)이 숨은 채로 남았다(12-16 예행). 프로젝트가 정해지면 다시 읽는다.
+  watch(() => auth.projectGraph, (g) => { if (g) loadServerFeatures() })
 
   // Load saved navigator width and collapsed state
   try {

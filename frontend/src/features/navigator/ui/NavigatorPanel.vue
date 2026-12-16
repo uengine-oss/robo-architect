@@ -293,6 +293,19 @@ function handleJourneyClick(event, item) {
   else emStore.showCanvasItem(item)
 }
 
+// 여정 옆 숫자 — 무엇을 센 것인지 글자로 보인다(12-16: "3" 만으로는 알 수 없었음).
+// 여정: 회색 화면 흐름 선(화면 · 분기 사이 이동) 수 · 개별 명령 흐름: 단계 수
+function journeyChipLabel(item) {
+  return item.kind === 'journey' ? `흐름 ${item.badge ?? 0}` : `단계 ${item.badge ?? 0}`
+}
+function journeyChipTitle(item) {
+  if (item.kind === 'journey') {
+    return `화면 ${item.uiCount ?? 0}개 · 화면 흐름 ${item.badge ?? 0}개\n` +
+      '화면 흐름 = 캔버스의 회색 선(화면 → 화면 · 화면 → 분기 · 분기 → 화면). 명령 · 이벤트 선은 세지 않음'
+  }
+  return `단계 ${item.badge ?? 0}개(화면 ${item.uiCount ?? 0}개 포함)`
+}
+
 function journeyOnCanvas(item) {
   return emStore.activeItemIds.has(item.id)
 }
@@ -661,7 +674,7 @@ function handleProcessDragStart(event, item) {
                   </svg>
                 </span>
                 <span class="em-process-item__name" :title="item.name">{{ item.name }}</span>
-                <span class="em-process-item__chip">{{ item.badge }}</span>
+                <span class="em-process-item__chip" :title="journeyChipTitle(item)">{{ journeyChipLabel(item) }}</span>
                 <span v-if="journeyOnCanvas(item)" class="em-process-item__check">
                   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
                     <polyline points="20 6 9 17 4 12"></polyline>
